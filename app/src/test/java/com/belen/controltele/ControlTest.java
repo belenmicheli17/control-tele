@@ -59,10 +59,10 @@ public class ControlTest {
         v.layout(0, 0, w, h);
         v.estado("En Stremio", 0xFF3DDC84); v.volumen(9, 15); v.reproduciendo(true); v.enStremio(true);
         Bitmap b = Bitmap.createBitmap(w * 3, h, Bitmap.Config.ARGB_8888); Canvas lienzo = new Canvas(b);
-        v.draw(lienzo);
-        tocar(v, 95, 612, s, ox, oy); lienzo.translate(w, 0); v.draw(lienzo);
+        dibujar(v, lienzo, 0);
+        tocar(v, 95, 612, s, ox, oy); dibujar(v, lienzo, w);
         tocar(v, 180, 540, s, ox, oy);
-        v.raton(true); lienzo.translate(w, 0); v.draw(lienzo);
+        v.raton(true); dibujar(v, lienzo, w * 2);
         tocar(v, 140, 270, s, ox, oy); v.raton(false);
         assertEquals("[false:ingles, clic]", l.toString()); l.clear();
         new java.io.File("build").mkdirs();
@@ -74,6 +74,8 @@ public class ControlTest {
         ev(v, 0, ox + 310*s, oy + 300*s); ev(v, 2, ox + 310*s, oy + 700*s); ev(v, 1, ox + 310*s, oy + 700*s);
         assertEquals("[v0]", l.toString());
     }
+
+    private void dibujar(View v, Canvas c, int x) { c.save(); c.translate(x, 0); c.clipRect(0, 0, v.getWidth(), v.getHeight()); v.draw(c); c.restore(); }
 
     private void tocar(View v, float x, float y, float s, float ox, float oy) { ev(v, 0, ox + x*s, oy + y*s); ev(v, 1, ox + x*s, oy + y*s); }
 
