@@ -22,6 +22,11 @@ jobs:
         with:
           path: ~/firma.keystore
           key: firma-v2
+      # Lo que descargan las pruebas, para no depender de la red cada vez
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: pruebas-v1
       - name: Crear la firma si no existe
         run: |
           test -f ~/firma.keystore || keytool -genkeypair -keystore ~/firma.keystore -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug" -keyalg RSA -keysize 2048 -validity 10000
