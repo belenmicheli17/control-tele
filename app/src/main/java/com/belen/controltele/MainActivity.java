@@ -32,6 +32,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     private Tele tele;
     private boolean visible, despierta = true, apagadaPorMi;
     private long prenderHasta;
+    private volatile long ocupadaHasta;
     private int fallos;
 
     @Override
@@ -55,6 +56,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         super.onPause();
         visible = false;
         reloj.removeCallbacksAndMessages(null);
+        raton(false);
     }
 
     @Override protected void onDestroy() {
@@ -97,7 +99,9 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     @Override public void fallo(Tele t, Exception e) {
         runOnUiThread(() -> {
             if (t != tele) return;
+            ocupadaHasta = 0;
             tele = null; fallos++;
+            control.raton(false); control.enStremio(false);
             if (apagadaPorMi && !prendiendo()) { control.estado("Apagada", GRIS); return; }
             if (visible && (prendiendo() || fallos < 3)) {
                 control.estado(prendiendo() ? "Prendiendo…" : "Reconectando…", AMARILLO);
@@ -113,15 +117,17 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         runOnUiThread(() -> {
             if (t != tele) return;
             despierta = e.despierta;
+            control.enStremio(e.despierta && e.app.startsWith("com.stremio"));
             control.volumen(e.volumen, e.maximo);
             control.reproduciendo(Boolean.TRUE.equals(e.reproduciendo));
+            if (System.currentTimeMillis() < ocupadaHasta) return;
             if (!e.despierta) control.estado("Apagada", GRIS);
             else control.estado(e.app.startsWith("com.stremio") ? "En Stremio" : e.app.contains("youtube") ? "En YouTube"
                     : e.app.startsWith("com.spotify") ? "En Spotify" : "Conectado", VERDE);
         });
     }
 
-    @Override public void aviso(String texto) { runOnUiThread(() -> Toast.makeText(this, texto, Toast.LENGTH_SHORT).show()); }
+    @Override public void aviso(String texto) { ocupadaHasta = 0; runOnUiThread(() -> Toast.makeText(this, texto, Toast.LENGTH_SHORT).show()); }
 
     // ---------- lo que toca Belén ----------
 
@@ -133,6 +139,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
                 return;
             case "ip": pedirIp(); return;
             case "titulo": if (tele == null) { fallos = 0; apagadaPorMi = false; conectar(); } return;
+            case "subtitulos": case "audio": aviso("Funciona con Stremio abierto"); return;
             case "teclado": if (hayTele()) pedirTexto(); return;
             case "microfono": if (hayTele()) dictar(); return;
         }
@@ -150,6 +157,33 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     }
 
     @Override public void volumen(int nivel) { if (tele != null && tele.lista()) tele.volumen(nivel); }
+
+    @Override public void idioma(boolean audio, String cual) {
+        if (tele == null || !tele.lista()) return;
+        control.estado(audio ? "Cambiando el audio…" : "Cambiando los subtítulos…", AMARILLO);
+        ocupadaHasta = System.currentTimeMillis() + 60000;
+        tele.idiomaStremio(getAssets(), audio, cual);
+    }
+
+    @Override public void raton(boolean si) {
+        boolean puede = si && tele != null && tele.lista();
+        if (si && !puede) aviso("Esperá a que se conecte");
+        if (tele != null) tele.raton(puede);
+        control.raton(puede);
+    }
+
+    @Override public void moverRaton(float dx, float dy, int rueda) {
+        Raton r = tele == null ? null : tele.raton();
+        if (r != null) r.mover(dx, dy, rueda);
+    }
+
+    @Override public void clicRaton() {
+        Raton r = tele == null ? null : tele.raton();
+        if (r != null) r.clic();
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() { if (!control.cerrarMenu()) super.onBackPressed(); }
 
     private boolean hayTele() {
         if (tele != null) return true;      // si está conectando, queda en la cola

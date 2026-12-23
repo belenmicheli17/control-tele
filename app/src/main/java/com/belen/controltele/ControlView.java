@@ -17,9 +17,13 @@ public class ControlView extends View {
         void tocar(String boton);
         void repetir(String boton);
         void volumen(int nivel);
+        void idioma(boolean audio, String cual);
+        void raton(boolean encendido);
+        void moverRaton(float dx, float dy, int rueda);
+        void clicRaton();
     }
 
-    static final float ANCHO = 360, ALTO = 676;
+    static final float ANCHO = 360, ALTO = 730;
     private static final int BLANCO = 0xFFFFFFFF, NEGRO = 0xFF15161A;
     private static final float TRAZO = 2.4f;
     private static final float VX = 284, VY = 158, VAN = 52, VAL = 294;
@@ -70,13 +74,16 @@ public class ControlView extends View {
         zona("abajo", pathDe("M140 270L52 382H228Z"));
         zona("izquierda", pathDe("M140 270L28 182V358Z"));
         zona("derecha", pathDe("M140 270L252 182V358Z"));
-        zona("atras", rect(28, 402, 106, 50, 25));
-        zona("inicio", rect(146, 402, 106, 50, 25));
+        zona("atras", rect(28, 402, 68, 50, 25));
+        zona("inicio", rect(106, 402, 68, 50, 25));
+        zona("raton", rect(184, 402, 68, 50, 25));
+        zona("subtitulos", rect(24, 588, 151, 48, 24));
+        zona("audio", rect(185, 588, 151, 48, 24));
         zona("play", circulo(180, 520, 42));
         zona("retroceder", circulo(83, 520, 32));
         zona("adelantar", circulo(277, 520, 32));
-        zona("microfono", circulo(308, 622, 27));
-        zona("teclado", rect(24, 594, 312, 56, 28));
+        zona("microfono", circulo(308, 676, 27));
+        zona("teclado", rect(24, 648, 312, 56, 28));
     }
 
     void setOyente(Oyente o) { oyente = o; }
@@ -166,15 +173,19 @@ public class ControlView extends View {
         texto(c, "YouTube", 180, 117.5f, 16, BLANCO, Paint.Align.CENTER, media500);
         texto(c, "Spotify", 283, 117.5f, 16, BLANCO, Paint.Align.CENTER, media500);
 
+        if (raton) pad(c); else {
         tecla(c, cruz, 157, 383);
         luz(c, "arriba", 140, 193); luz(c, "abajo", 140, 347); luz(c, "izquierda", 63, 270); luz(c, "derecha", 217, 270);
         flecha(c, 140, 186, -90); flecha(c, 140, 354, 90); flecha(c, 56, 270, 180); flecha(c, 224, 270, 0);
         blanca(c, 140, 270, 41, esta("ok"));
         texto(c, "OK", 140, 278, 23, NEGRO, Paint.Align.CENTER, Typeface.DEFAULT_BOLD);
+        }
 
-        pildora(c, "atras", 28, 402, 106, 50); pildora(c, "inicio", 146, 402, 106, 50);
-        icono(c, 81, 427, 1.05f, "M8.5 5L4 9.5l4.5 4.5M4 9.5h10.5a5 5 0 0 1 0 10H10", BLANCO);
-        icono(c, 199, 427, 1.05f, "M4 11l8-7 8 7v8.5h-5.5V14h-5v5.5H4z", BLANCO);
+        pildora(c, "atras", 28, 402, 68, 50); pildora(c, "inicio", 106, 402, 68, 50);
+        if (raton) sombra(c, rect(184, 402, 68, 50, 25), BLANCO, 0xFFD9DCE2, 4, 6); else pildora(c, "raton", 184, 402, 68, 50);
+        icono(c, 218, 427, 1.05f, RATON, raton ? NEGRO : BLANCO);
+        icono(c, 62, 427, 1.05f, "M8.5 5L4 9.5l4.5 4.5M4 9.5h10.5a5 5 0 0 1 0 10H10", BLANCO);
+        icono(c, 140, 427, 1.05f, "M4 11l8-7 8 7v8.5h-5.5V14h-5v5.5H4z", BLANCO);
 
         barraVolumen(c);
 
@@ -187,12 +198,105 @@ public class ControlView extends View {
         if (reproduciendo) { c.drawLine(172, 509.5f, 172, 530.5f, p); c.drawLine(188, 509.5f, 188, 530.5f, p); }
         else { p.setStyle(Paint.Style.FILL_AND_STROKE); c.drawPath(pathDe("M174.5 509.5L191.5 520L174.5 530.5Z"), p); }
 
-        pildora(c, "teclado", 24, 594, 312, 56);
-        icono(c, 56, 622, 1.05f, "M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8", BLANCO);
-        texto(c, "Escribir o dictar", 82, 627.5f, 16, BLANCO, Paint.Align.LEFT, media500);
-        blanca(c, 308, 622, 21, esta("microfono"));
-        icono(c, 308, 622, .95f, "M12 3.5a3 3 0 0 1 3 3V11a3 3 0 0 1-6 0V6.5a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21", NEGRO);
+        int capa = enStremio ? -1 : c.saveLayerAlpha(0, 570, ANCHO, 648, 90);
+        pildora(c, "subtitulos", 24, 588, 151, 48); pildora(c, "audio", 185, 588, 151, 48);
+        icono(c, 59, 612, .95f, "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM7 12h3M13.5 12H17M7 15.5h6M16 15.5h1", BLANCO);
+        texto(c, "Subtítulos", 79, 617.5f, 16, BLANCO, Paint.Align.LEFT, media500);
+        icono(c, 234, 612, .95f, "M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3", BLANCO);
+        texto(c, "Audio", 254, 617.5f, 16, BLANCO, Paint.Align.LEFT, media500);
+        if (capa >= 0) c.restoreToCount(capa);
+
+        pildora(c, "teclado", 24, 648, 312, 56);
+        icono(c, 56, 676, 1.05f, "M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8", BLANCO);
+        texto(c, "Escribir o dictar", 82, 681.5f, 16, BLANCO, Paint.Align.LEFT, media500);
+        blanca(c, 308, 676, 21, esta("microfono"));
+        icono(c, 308, 676, .95f, "M12 3.5a3 3 0 0 1 3 3V11a3 3 0 0 1-6 0V6.5a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21", NEGRO);
+        if (menu != null) menu(c);
     }
+
+    private void pad(Canvas c) {
+        Path t = rect(28, 158, 224, 224, 40);
+        tecla(c, t, 158, 382);
+        if (dedos > 0) lleno(c, t, 0x10FFFFFF);
+        icono(c, 140, 244, 1.7f, RATON, BLANCO);
+        texto(c, "Mové el dedo", 140, 294, 16, BLANCO, Paint.Align.CENTER, media500);
+        texto(c, "Un toque hace clic", 140, 316, 14, 0xFFDADDE3, Paint.Align.CENTER, Typeface.DEFAULT);
+        texto(c, "Dos dedos: subir y bajar", 140, 336, 14, 0xFFDADDE3, Paint.Align.CENTER, Typeface.DEFAULT);
+    }
+
+    // ---------- menú de idiomas ----------
+
+    private static final String[][] SUBTITULOS = {{"Español", "espanol"}, {"Inglés", "ingles"}, {"Sin subtítulos", "desactivado"}, {"Elegir en la tele", null}};
+    private static final String[][] AUDIO = {{"Español", "espanol"}, {"Inglés", "ingles"}, {"Elegir en la tele", null}};
+    private String menu; private int opcion = -1;
+
+    private String[][] opciones() { return menu.equals("audio") ? AUDIO : SUBTITULOS; }
+    private float arribaMenu() { return ALTO - 90 - opciones().length * 62; }
+    private int opcionEn(float x, float y) {
+        int i = (int) Math.floor((y - arribaMenu() - 66) / 62);
+        return x > 24 && x < 336 && i >= 0 && i < opciones().length ? i : -1;
+    }
+
+    private void menu(Canvas c) {
+        lleno(c, rect(-200, -200, 760, 1200, 0), 0xB8000000);
+        float y = arribaMenu();
+        sombra(c, rect(0, y, 360, 500, 34), 0xFF23262C, 0xFF1A1C21, -4, 14);
+        texto(c, menu.equals("audio") ? "Audio" : "Subtítulos", 28, y + 42, 20, BLANCO, Paint.Align.LEFT, media500);
+        for (int i = 0; i < opciones().length; i++) {
+            Path t = rect(24, y + 66 + i * 62, 312, 52, 26);
+            if (opcion == i) sombra(c, t, BLANCO, 0xFFD9DCE2, 4, 6); else tecla(c, t, y + 66 + i * 62, y + 118 + i * 62);
+            texto(c, opciones()[i][0], 180, y + 98 + i * 62, 17, opcion == i ? NEGRO : BLANCO, Paint.Align.CENTER, media500);
+        }
+    }
+
+    private boolean toqueMenu(MotionEvent e, float x, float y) {
+        int a = e.getActionMasked();
+        if (a == MotionEvent.ACTION_CANCEL) opcion = -1;
+        else if (a != MotionEvent.ACTION_UP) opcion = opcionEn(x, y);
+        else {
+            int i = opcionEn(x, y);
+            if (i >= 0 || y < arribaMenu()) {
+                boolean audio = menu.equals("audio"); String[][] o = opciones();
+                menu = null; opcion = -1;
+                if (i >= 0) { vibrar(); oyente.idioma(audio, o[i][1]); }
+            }
+        }
+        invalidate();
+        return true;
+    }
+
+    boolean cerrarMenu() { if (menu == null) return false; menu = null; invalidate(); return true; }
+
+    // ---------- pad del mouse ----------
+
+    private static final String RATON = "M12 3a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0V9a6 6 0 0 1 6-6zM12 7v3";
+    private boolean raton, enStremio; private int dedos, maxDedos; private float ux, uy, recorrido, resto;
+
+    void raton(boolean si) { raton = si; dedos = 0; invalidate(); }
+    void enStremio(boolean si) { if (si != enStremio) { enStremio = si; invalidate(); } }
+
+    private void toquePad(MotionEvent e, float x, float y) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN: maxDedos = 1; recorrido = resto = 0; bajoEn = System.currentTimeMillis();
+            case MotionEvent.ACTION_POINTER_DOWN:
+                dedos = e.getPointerCount(); maxDedos = Math.max(maxDedos, dedos); ux = x; uy = y; break;
+            case MotionEvent.ACTION_POINTER_UP: dedos = e.getPointerCount() - 1; ux = Float.NaN; break;
+            case MotionEvent.ACTION_MOVE:
+                if (Float.isNaN(ux)) { ux = x; uy = y; break; }
+                float dx = x - ux, dy = y - uy; ux = x; uy = y;
+                recorrido += Math.abs(dx) + Math.abs(dy);
+                if (maxDedos > 1) {
+                    resto += dy; int pasos = (int) (resto / 16); resto -= pasos * 16;
+                    if (pasos != 0) oyente.moverRaton(0, 0, pasos);
+                } else if (recorrido > 4) oyente.moverRaton(dx * 2.4f, dy * 2.4f, 0);
+                break;
+            case MotionEvent.ACTION_UP:
+                if (maxDedos == 1 && recorrido < 8 && System.currentTimeMillis() - bajoEn < 300) { vibrar(); oyente.clicRaton(); }
+            case MotionEvent.ACTION_CANCEL: dedos = 0; enPad = false;
+        }
+        invalidate();
+    }
+    private boolean enPad;
 
     private void barraVolumen(Canvas c) {
         Path marco = rect(VX, VY, VAN, VAL, 26);
@@ -303,6 +407,10 @@ public class ControlView extends View {
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         float x = (e.getX() - ox) / escala, y = (e.getY() - oy) / escala;
+        if (menu != null) return toqueMenu(e, x, y);
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN)
+            enPad = raton && x > 20 && x < 262 && y > 150 && y < 392;
+        if (enPad) { toquePad(e, x, y); return true; }
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 if (x >= VX - 10 && y >= VY - 6 && y <= VY + VAL + 6) {
@@ -316,7 +424,7 @@ public class ControlView extends View {
                 switch (apretada.id) {
                     case "apagar": postOnAnimation(mantener); break;
                     case "titulo": postDelayed(largoTitulo, 700); break;
-                    case "teclado": case "microfono": break;
+                    case "teclado": case "microfono": case "subtitulos": case "audio": break;
                     case "arriba": case "abajo": case "izquierda": case "derecha":
                     case "retroceder": case "adelantar":
                         // fallthrough: estas además se repiten al mantener
@@ -337,7 +445,7 @@ public class ControlView extends View {
                 return true;
             case MotionEvent.ACTION_UP:
                 if (apretada != null && !largoHecho && apretada.contiene(x, y)
-                        && (apretada.id.equals("teclado") || apretada.id.equals("microfono") || apretada.id.equals("titulo"))) {
+                        && java.util.Arrays.asList("teclado", "microfono", "titulo", "subtitulos", "audio").contains(apretada.id)) {
                     vibrar(); disparar(apretada.id);
                 } else if (apretada != null && apretada.id.equals("apagar") && !largoHecho) {
                     oyente.tocar("apagar_corto");
@@ -355,6 +463,8 @@ public class ControlView extends View {
 
     private void disparar(String id) {
         if (id.equals("play")) { reproduciendo = !reproduciendo; ignorarPlay = System.currentTimeMillis() + 3000; }
+        if (enStremio && (id.equals("subtitulos") || id.equals("audio"))) { menu = id; invalidate(); return; }
+        if (id.equals("raton")) { oyente.raton(!raton); return; }
         oyente.tocar(id);
     }
 

@@ -34,6 +34,7 @@ class Tele {
 
     private volatile Dadb principal, secundaria;
     private volatile AdbStream proceso, canal;
+    private volatile Raton raton;
     private volatile boolean cerrada, lista, sondeando, moviendoVolumen;
     private volatile long venceCola, venceSondeo;
     private volatile int volumen = -1, objetivo;
@@ -99,6 +100,32 @@ class Tele {
         encolar(15000, () -> { for (int i = 0; i < 40; i++) apretar(67); });
     }
 
+    /** idioma: "espanol", "ingles", "desactivado" o null para solo abrir el menú. */
+    void idiomaStremio(android.content.res.AssetManager archivos, boolean audio, String idioma) {
+        encolar(60000, () -> {
+            String problema = new Stremio(new Stremio.Manos() {
+                @Override public byte[] foto() throws Exception {
+                    try (AdbStream s = principal.open("exec:screencap -p")) { return s.getSource().readByteArray(); }
+                }
+                @Override public void tecla(int codigo) throws Exception { apretar(codigo); }
+                @Override public void tocar(int x, int y) throws Exception {
+                    if (!orden("tap " + x + " " + y)) principal.shell("input tap " + x + " " + y);
+                }
+                @Override public void deslizar(int x, int y1, int y2) throws Exception {
+                    principal.shell("input swipe " + x + " " + y1 + " " + x + " " + y2 + " 500");
+                }
+            }, archivos).elegir(audio, idioma);
+            oyente.aviso(problema != null ? problema : idioma == null ? "Elegí con las flechas y OK" : "Listo");
+        });
+    }
+
+    void raton(boolean encender) {
+        if (raton != null) { raton.cerrar(); raton = null; }
+        if (encender && lista()) { raton = new Raton(); raton.abrir(principal, this::fallar); }
+    }
+
+    Raton raton() { return raton; }
+
     void apagar() { encolar(6000, () -> apretar(223)); }
 
     void prender() {
@@ -150,6 +177,7 @@ class Tele {
 
     void cerrar() {
         cerrada = true;
+        if (raton != null) raton.cerrar();
         cola.shutdownNow();
         sondeo.shutdownNow();
         // Cerrar puede tardar si la red se cortó: nunca en la pantalla.
@@ -200,11 +228,13 @@ class Tele {
     }
 
     private void apretar(int codigo) throws Exception {
-        if (canal != null) {
-            canal.getSink().writeUtf8("press " + codigo + "\n").flush();
-            if (canal.getSource().readUtf8LineStrict().startsWith("OK")) return;
-        }
-        principal.shell("input keyevent " + codigo);
+        if (!orden("press " + codigo)) principal.shell("input keyevent " + codigo);
+    }
+
+    private boolean orden(String texto) throws Exception {
+        if (canal == null) return false;
+        canal.getSink().writeUtf8(texto + "\n").flush();
+        return canal.getSource().readUtf8LineStrict().startsWith("OK");
     }
 
     // La clave se crea una sola vez, así la tele recuerda este celu.
