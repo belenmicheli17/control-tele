@@ -56,7 +56,7 @@ public class ControlView extends View {
     public ControlView(Context c) {
         super(c);
         setContentDescription("Control remoto de la tele");
-        cruz = organica(140, 270, 57, 36, 77, 14, true);
+        cruz = organica(140, 270, 57, 36, 77, 22, true);
         media = organica(180, 520, 47, 25, 97, 30, false);
 
         zona("apagar", circulo(313, 48, 27));
@@ -219,7 +219,10 @@ public class ControlView extends View {
     private void sombra(Canvas c, Path t, int arriba, int abajo, float dy, float radio) {
         RectF b = new RectF(); t.computeBounds(b, true);
         p.reset(); p.setAntiAlias(true);
-        p.setShadowLayer(radio, 0, dy, 0x80000000);
+        p.setColor(0x80000000);
+        p.setMaskFilter(new BlurMaskFilter(radio, BlurMaskFilter.Blur.NORMAL));
+        c.save(); c.translate(0, dy); c.drawPath(t, p); c.restore();
+        p.setMaskFilter(null); p.setColor(BLANCO);
         p.setShader(new LinearGradient(0, b.top, 0, b.bottom, arriba, abajo, Shader.TileMode.CLAMP));
         c.drawPath(t, p);
     }
