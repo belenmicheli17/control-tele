@@ -79,6 +79,7 @@ public class ControlView extends View {
         zona("atras", rect(28, 402, 68, 50, 25));
         zona("inicio", rect(106, 402, 68, 50, 25));
         zona("raton", rect(184, 402, 68, 50, 25));
+        zona("historial", rect(24, 588, 312, 48, 24));
         zona("subtitulos", rect(24, 588, 151, 48, 24));
         zona("audio", rect(185, 588, 151, 48, 24));
         zona("play", circulo(180, 520, 42));
@@ -202,7 +203,7 @@ public class ControlView extends View {
         else { p.setStyle(Paint.Style.FILL_AND_STROKE); c.drawPath(pathDe("M174.5 509.5L191.5 520L174.5 530.5Z"), p); }
 
         if (enYouTube) {
-            pildora(c, "subtitulos", "audio", 24, 588, 312, 48);
+            pildora(c, "historial", 24, 588, 312, 48);
             icono(c, 134, 612, .95f, "M12 4a8 8 0 1 1-7.4 5M4.500 4.500V9H9M12 8v4.500l3 2", BLANCO);
             texto(c, "Historial", 156, 617.5f, 16, BLANCO, Paint.Align.LEFT, media500);
         } else {
@@ -368,8 +369,6 @@ public class ControlView extends View {
         sombra(c, circulo(x, y, apretado ? r * .95f : r), apretado ? 0xFFE3E5EA : BLANCO, apretado ? 0xFFC6CAD2 : 0xFFD9DCE2, 4, 6);
     }
 
-    private void pildora(Canvas c, String id, String id2, float x, float y, float w, float h) { pildora(c, esta(id2) ? id2 : id, x, y, w, h); }
-
     private void pildora(Canvas c, String id, float x, float y, float w, float h) {
         Path t = rect(x, y, w, h, h / 2);
         tecla(c, t, y, y + h);
@@ -460,13 +459,13 @@ public class ControlView extends View {
                 }
                 apretada = null;
                 if (raton) return false;
-                for (Zona z : zonas) if (z.contiene(x, y)) { apretada = z; break; }
+                for (Zona z : zonas) if (z.contiene(x, y) && (enYouTube || !z.id.equals("historial"))) { apretada = z; break; }
                 if (apretada == null) return false;
                 bajoEn = System.currentTimeMillis(); largoHecho = false;
                 switch (apretada.id) {
                     case "apagar": postOnAnimation(mantener); break;
                     case "titulo": postDelayed(largoTitulo, 700); break;
-                    case "teclado": case "microfono": case "subtitulos": case "audio": break;
+                    case "teclado": case "microfono": case "subtitulos": case "audio": case "historial": break;
                     case "arriba": case "abajo": case "izquierda": case "derecha":
                     case "retroceder": case "adelantar":
                         // fallthrough: estas además se repiten al mantener
@@ -487,7 +486,7 @@ public class ControlView extends View {
                 return true;
             case MotionEvent.ACTION_UP:
                 if (apretada != null && !largoHecho && apretada.contiene(x, y)
-                        && java.util.Arrays.asList("teclado", "microfono", "titulo", "subtitulos", "audio").contains(apretada.id)) {
+                        && java.util.Arrays.asList("teclado", "microfono", "titulo", "subtitulos", "audio", "historial").contains(apretada.id)) {
                     vibrar(); disparar(apretada.id);
                 } else if (apretada != null && apretada.id.equals("apagar") && !largoHecho) {
                     oyente.tocar("apagar_corto");
@@ -505,7 +504,6 @@ public class ControlView extends View {
 
     private void disparar(String id) {
         if (id.equals("play")) { reproduciendo = !reproduciendo; ignorarPlay = System.currentTimeMillis() + 3000; }
-        if (enYouTube && (id.equals("subtitulos") || id.equals("audio"))) { oyente.tocar("historial"); return; }
         if (enStremio && (id.equals("subtitulos") || id.equals("audio"))) { menu = id; invalidate(); return; }
         if (id.equals("raton")) { oyente.raton(true); return; }
         oyente.tocar(id);
