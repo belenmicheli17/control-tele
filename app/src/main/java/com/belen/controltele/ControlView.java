@@ -19,14 +19,16 @@ public class ControlView extends View {
         void volumen(int nivel);
         void idioma(boolean audio, String cual);
         void raton(boolean encendido);
-        void moverRaton(float dx, float dy, int rueda);
+        void moverRaton(float dx, float dy);
         void clicRaton();
     }
 
     static final float ANCHO = 360, ALTO = 730;
     private static final int BLANCO = 0xFFFFFFFF, NEGRO = 0xFF15161A;
     private static final float TRAZO = 2.4f;
-    private static final float VX = 284, VY = 158, VAN = 52, VAL = 294;
+    private static final float VX = 284, VAN = 52;
+    private float vy() { return raton ? 92 : 158; }
+    private float val() { return raton ? 614 : 294; }
 
     private static class Zona {
         final String id; final Path forma; final Region region = new Region();
@@ -153,6 +155,7 @@ public class ControlView extends View {
         p.setShader(new LinearGradient(0, 0, 0, getHeight(), 0xFF1B1D22, 0xFF0D0E11, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, getWidth(), getHeight(), p);
         c.translate(ox, oy); c.scale(escala, escala);
+        if (raton) { pantallaRaton(c); return; }
 
         texto(c, titulo, 28, 43, 20, BLANCO, Paint.Align.LEFT, media500);
         lleno(c, circulo(32, 60, 4), punto);
@@ -173,17 +176,15 @@ public class ControlView extends View {
         texto(c, "YouTube", 180, 117.5f, 16, BLANCO, Paint.Align.CENTER, media500);
         texto(c, "Spotify", 283, 117.5f, 16, BLANCO, Paint.Align.CENTER, media500);
 
-        if (raton) pad(c); else {
         tecla(c, cruz, 157, 383);
         luz(c, "arriba", 140, 193); luz(c, "abajo", 140, 347); luz(c, "izquierda", 63, 270); luz(c, "derecha", 217, 270);
         flecha(c, 140, 186, -90); flecha(c, 140, 354, 90); flecha(c, 56, 270, 180); flecha(c, 224, 270, 0);
         blanca(c, 140, 270, 41, esta("ok"));
         texto(c, "OK", 140, 278, 23, NEGRO, Paint.Align.CENTER, Typeface.DEFAULT_BOLD);
-        }
 
         pildora(c, "atras", 28, 402, 68, 50); pildora(c, "inicio", 106, 402, 68, 50);
-        if (raton) sombra(c, rect(184, 402, 68, 50, 25), BLANCO, 0xFFD9DCE2, 4, 6); else pildora(c, "raton", 184, 402, 68, 50);
-        icono(c, 218, 427, 1.05f, RATON, raton ? NEGRO : BLANCO);
+        pildora(c, "raton", 184, 402, 68, 50);
+        icono(c, 218, 427, 1.05f, RATON, BLANCO);
         icono(c, 62, 427, 1.05f, "M8.5 5L4 9.5l4.5 4.5M4 9.5h10.5a5 5 0 0 1 0 10H10", BLANCO);
         icono(c, 140, 427, 1.05f, "M4 11l8-7 8 7v8.5h-5.5V14h-5v5.5H4z", BLANCO);
 
@@ -193,6 +194,8 @@ public class ControlView extends View {
         if (esta("retroceder")) lleno(c, circulo(83, 520, 25), 0x22FFFFFF);
         if (esta("adelantar")) lleno(c, circulo(277, 520, 25), 0x22FFFFFF);
         doble(c, 82, 520, -1); doble(c, 278, 520, 1);
+        texto(c, atrasa, 83, 565, 14, 0xFFDADDE3, Paint.Align.CENTER, media500);
+        texto(c, adelanta, 277, 565, 14, 0xFFDADDE3, Paint.Align.CENTER, media500);
         blanca(c, 180, 520, 37, esta("play"));
         trazo(NEGRO, reproduciendo ? 7.5f : 6);
         if (reproduciendo) { c.drawLine(172, 509.5f, 172, 530.5f, p); c.drawLine(188, 509.5f, 188, 530.5f, p); }
@@ -214,14 +217,19 @@ public class ControlView extends View {
         if (menu != null) menu(c);
     }
 
-    private void pad(Canvas c) {
-        Path t = rect(28, 158, 224, 224, 40);
-        tecla(c, t, 158, 382);
+    private static final String FLECHAS = "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3";
+
+    private void pantallaRaton(Canvas c) {
+        Path t = rect(20, 20, 248, 686, 40);
+        tecla(c, t, 20, 706);
         if (dedos > 0) lleno(c, t, 0x10FFFFFF);
-        icono(c, 140, 244, 1.7f, RATON, BLANCO);
-        texto(c, "Mové el dedo", 140, 294, 16, BLANCO, Paint.Align.CENTER, media500);
-        texto(c, "Un toque hace clic", 140, 316, 14, 0xFFDADDE3, Paint.Align.CENTER, Typeface.DEFAULT);
-        texto(c, "Dos dedos: subir y bajar", 140, 336, 14, 0xFFDADDE3, Paint.Align.CENTER, Typeface.DEFAULT);
+        icono(c, 144, 310, 1.9f, RATON, BLANCO);
+        texto(c, "Mové el dedo", 144, 368, 18, BLANCO, Paint.Align.CENTER, media500);
+        texto(c, "Un toque hace clic", 144, 394, 15, 0xFFDADDE3, Paint.Align.CENTER, Typeface.DEFAULT);
+        texto(c, "Con dos dedos te desplazás", 144, 417, 15, 0xFFDADDE3, Paint.Align.CENTER, Typeface.DEFAULT);
+        blanca(c, 310, 46, 26, saliendo);
+        icono(c, 310, 46, 1.05f, FLECHAS, NEGRO);
+        barraVolumen(c);
     }
 
     // ---------- menú de idiomas ----------
@@ -270,14 +278,23 @@ public class ControlView extends View {
     // ---------- pad del mouse ----------
 
     private static final String RATON = "M12 3a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0V9a6 6 0 0 1 6-6zM12 7v3";
-    private boolean raton, enStremio; private int dedos, maxDedos; private float ux, uy, recorrido, resto;
+    private boolean raton, enStremio; private int dedos, maxDedos; private float ux, uy, recorrido;
 
-    void raton(boolean si) { raton = si; dedos = 0; invalidate(); }
+    void raton(boolean si) { raton = si; dedos = 0; enPad = saliendo = false; invalidate(); }
+    boolean enRaton() { return raton; }
+
+    private String atrasa = "", adelanta = "";
+    void saltos(int a, int b) {
+        String x = a > 0 ? "\u2212" + a + " s" : "", y = b > 0 ? "+" + b + " s" : "";
+        if (!x.equals(atrasa) || !y.equals(adelanta)) { atrasa = x; adelanta = y; invalidate(); }
+    }
     void enStremio(boolean si) { if (si != enStremio) { enStremio = si; invalidate(); } }
 
+    /** Dos dedos: cada tramo manda una flecha. En la tele es lo único que desplaza en todas las apps. */
     private void toquePad(MotionEvent e, float x, float y) {
         switch (e.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN: maxDedos = 1; recorrido = resto = 0; bajoEn = System.currentTimeMillis();
+            case MotionEvent.ACTION_DOWN:
+                maxDedos = 1; recorrido = restoX = restoY = 0; eje = 0; bajoEn = System.currentTimeMillis();
             case MotionEvent.ACTION_POINTER_DOWN:
                 dedos = e.getPointerCount(); maxDedos = Math.max(maxDedos, dedos); ux = x; uy = y; break;
             case MotionEvent.ACTION_POINTER_UP: dedos = e.getPointerCount() - 1; ux = Float.NaN; break;
@@ -285,10 +302,13 @@ public class ControlView extends View {
                 if (Float.isNaN(ux)) { ux = x; uy = y; break; }
                 float dx = x - ux, dy = y - uy; ux = x; uy = y;
                 recorrido += Math.abs(dx) + Math.abs(dy);
-                if (maxDedos > 1) {
-                    resto += dy; int pasos = (int) (resto / 16); resto -= pasos * 16;
-                    if (pasos != 0) oyente.moverRaton(0, 0, pasos);
-                } else if (recorrido > 4) oyente.moverRaton(dx * 2.4f, dy * 2.4f, 0);
+                if (maxDedos == 1) { if (recorrido > 4) oyente.moverRaton(dx * 2.4f, dy * 2.4f); break; }
+                restoX += dx; restoY += dy;
+                if (eje == 0 && Math.max(Math.abs(restoX), Math.abs(restoY)) > 12)
+                    eje = Math.abs(restoX) > Math.abs(restoY) ? 1 : 2;
+                // El contenido sigue a los dedos: arrastrar hacia arriba baja, hacia la izquierda avanza
+                while (eje == 1 && Math.abs(restoX) >= 34) { boolean izq = restoX < 0; restoX += izq ? 34 : -34; paso(izq ? "derecha" : "izquierda"); }
+                while (eje == 2 && Math.abs(restoY) >= 34) { boolean sube = restoY < 0; restoY += sube ? 34 : -34; paso(sube ? "abajo" : "arriba"); }
                 break;
             case MotionEvent.ACTION_UP:
                 if (maxDedos == 1 && recorrido < 8 && System.currentTimeMillis() - bajoEn < 300) { vibrar(); oyente.clicRaton(); }
@@ -296,21 +316,24 @@ public class ControlView extends View {
         }
         invalidate();
     }
+    private void paso(String flecha) { performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); oyente.repetir(flecha); }
+    private float restoX, restoY; private int eje; private boolean saliendo;
     private boolean enPad;
 
     private void barraVolumen(Canvas c) {
-        Path marco = rect(VX, VY, VAN, VAL, 26);
-        tecla(c, marco, VY, VY + VAL);
+        float vy = vy(), val = val();
+        Path marco = rect(VX, vy, VAN, val, 26);
+        tecla(c, marco, vy, vy + val);
         float nivel = (arrastrando ? nivelVivo : volumen) / (float) maximo;
         c.save(); c.clipPath(marco);
         p.reset(); p.setAntiAlias(true);
-        p.setShader(new LinearGradient(0, VY, 0, VY + VAL, BLANCO, 0xFFD9DCE2, Shader.TileMode.CLAMP));
-        c.drawRect(VX, VY + VAL * (1 - nivel), VX + VAN, VY + VAL, p);
+        p.setShader(new LinearGradient(0, vy, 0, vy + val, BLANCO, 0xFFD9DCE2, Shader.TileMode.CLAMP));
+        c.drawRect(VX, vy + val * (1 - nivel), VX + VAN, vy + val, p);
         c.restore();
         boolean mudo = nivel <= 0.001f;
-        icono(c, 310, 426, 1, mudo ? "M4 9.5h3.5L12 6v12l-4.5-3.5H4zM16 9.5l5 5M21 9.5l-5 5"
+        icono(c, 310, vy + val - 26, 1, mudo ? "M4 9.5h3.5L12 6v12l-4.5-3.5H4zM16 9.5l5 5M21 9.5l-5 5"
                 : "M4 9.5h3.5L12 6v12l-4.5-3.5H4zM15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10",
-                nivel > .13f ? NEGRO : BLANCO);
+                val * nivel > 38 ? NEGRO : BLANCO);
     }
 
     private void tecla(Canvas c, Path t, float y1, float y2) {
@@ -409,15 +432,22 @@ public class ControlView extends View {
         float x = (e.getX() - ox) / escala, y = (e.getY() - oy) / escala;
         if (menu != null) return toqueMenu(e, x, y);
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN)
-            enPad = raton && x > 20 && x < 262 && y > 150 && y < 392;
+            enPad = raton && x < 274;
         if (enPad) { toquePad(e, x, y); return true; }
+        if (raton && !arrastrando && y < vy() - 6) {
+            saliendo = e.getActionMasked() == MotionEvent.ACTION_DOWN || (saliendo && e.getActionMasked() == MotionEvent.ACTION_MOVE);
+            if (e.getActionMasked() == MotionEvent.ACTION_UP) { vibrar(); oyente.raton(false); }
+            invalidate();
+            return true;
+        }
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                if (x >= VX - 10 && y >= VY - 6 && y <= VY + VAL + 6) {
+                if (x >= VX - 10 && y >= vy() - 6 && y <= vy() + val() + 6) {
                     arrastrando = true; yInicial = y; nivelInicial = nivelVivo = volumen;
                     vibrar(); return true;
                 }
                 apretada = null;
+                if (raton) return false;
                 for (Zona z : zonas) if (z.contiene(x, y)) { apretada = z; break; }
                 if (apretada == null) return false;
                 bajoEn = System.currentTimeMillis(); largoHecho = false;
@@ -437,7 +467,7 @@ public class ControlView extends View {
             case MotionEvent.ACTION_MOVE:
                 if (arrastrando) {
                     // Se mueve desde el nivel actual: apoyar el dedo nunca da un salto de volumen
-                    nivelVivo = Math.max(0, Math.min(maximo, nivelInicial + (yInicial - y) / VAL * maximo));
+                    nivelVivo = Math.max(0, Math.min(maximo, nivelInicial + (yInicial - y) / val() * maximo));
                     int v = Math.round(nivelVivo);
                     if (v != volumen) { volumen = v; if (v == 0 || v == maximo) vibrar(); oyente.volumen(v); }
                     invalidate();
@@ -464,7 +494,7 @@ public class ControlView extends View {
     private void disparar(String id) {
         if (id.equals("play")) { reproduciendo = !reproduciendo; ignorarPlay = System.currentTimeMillis() + 3000; }
         if (enStremio && (id.equals("subtitulos") || id.equals("audio"))) { menu = id; invalidate(); return; }
-        if (id.equals("raton")) { oyente.raton(!raton); return; }
+        if (id.equals("raton")) { oyente.raton(true); return; }
         oyente.tocar(id);
     }
 

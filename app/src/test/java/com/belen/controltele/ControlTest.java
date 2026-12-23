@@ -47,24 +47,26 @@ public class ControlTest {
         List<String> l = new ArrayList<>();
         v.setOyente(new ControlView.Oyente() {
             public void tocar(String b) { l.add(b); }
-            public void repetir(String b) { }
+            public void repetir(String b) { l.add(b); }
             public void volumen(int n) { l.add("v" + n); }
             public void idioma(boolean a, String c) { l.add(a + ":" + c); }
             public void raton(boolean si) { l.add("raton" + si); }
-            public void moverRaton(float x, float y, int r) { l.add("mover"); }
+            public void moverRaton(float x, float y) { l.add("mover"); }
             public void clicRaton() { l.add("clic"); }
         });
         int w = 720, h = 1520; float s = Math.min(w / 360f, h / ControlView.ALTO), ox = (w - 360 * s) / 2, oy = (h - ControlView.ALTO * s) / 2;
         v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
         v.layout(0, 0, w, h);
-        v.estado("En Stremio", 0xFF3DDC84); v.volumen(9, 15); v.reproduciendo(true); v.enStremio(true);
+        v.estado("En Stremio", 0xFF3DDC84); v.volumen(9, 15); v.reproduciendo(true); v.enStremio(true); v.saltos(10, 30);
         Bitmap b = Bitmap.createBitmap(w * 3, h, Bitmap.Config.ARGB_8888); Canvas lienzo = new Canvas(b);
         dibujar(v, lienzo, 0);
         tocar(v, 95, 612, s, ox, oy); dibujar(v, lienzo, w);
         tocar(v, 180, 540, s, ox, oy);
         v.raton(true); dibujar(v, lienzo, w * 2);
-        tocar(v, 140, 270, s, ox, oy); v.raton(false);
-        assertEquals("[false:ingles, clic]", l.toString()); l.clear();
+        tocar(v, 140, 270, s, ox, oy);
+        dosDedos(v, 60, 500, 180, 0, s, ox, oy); dosDedos(v, 60, 500, 0, -90, s, ox, oy);
+        tocar(v, 310, 46, s, ox, oy); v.raton(false);
+        assertEquals("[false:ingles, clic, izquierda, izquierda, izquierda, izquierda, izquierda, abajo, abajo, ratonfalse]", l.toString()); l.clear();
         new java.io.File("build").mkdirs();
         try (FileOutputStream o = new FileOutputStream("build/captura.png")) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
         float[][] puntos = {{77,112},{180,112},{283,112},{140,270},{140,186},{140,354},{56,270},{224,270},{62,427},{140,427},{218,427},{180,520},{83,520},{277,520},{100,676},{308,676},{313,48},{60,45}};
@@ -73,6 +75,30 @@ public class ControlTest {
         l.clear();
         ev(v, 0, ox + 310*s, oy + 300*s); ev(v, 2, ox + 310*s, oy + 700*s); ev(v, 1, ox + 310*s, oy + 700*s);
         assertEquals("[v0]", l.toString());
+    }
+
+    private void dosDedos(View v, float x, float y, float dx, float dy, float s, float ox, float oy) {
+        long t = SystemClock.uptimeMillis();
+        for (int i = -1; i <= 11; i++) {
+            float a = Math.max(0, Math.min(10, i)) / 10f;
+            int n = i < 0 || i > 10 ? 1 : 2, acc = i < 0 ? 0 : i == 0 ? 5 | (1 << 8) : i == 11 ? 1 : 2;
+            MotionEvent.PointerProperties[] pp = new MotionEvent.PointerProperties[n]; MotionEvent.PointerCoords[] pc = new MotionEvent.PointerCoords[n];
+            for (int k = 0; k < n; k++) {
+                pp[k] = new MotionEvent.PointerProperties(); pp[k].id = k; pc[k] = new MotionEvent.PointerCoords();
+                pc[k].x = ox + (x + dx * a + k * 20) * s; pc[k].y = oy + (y + dy * a) * s;
+            }
+            v.onTouchEvent(MotionEvent.obtain(t, t, acc, n, pp, pc, 0, 0, 1, 1, 0, 0, 0, 0));
+        }
+    }
+
+    @Test public void mideSaltos() {
+        String b = "mCurrentFocus=Window{a u0 com.stremio.one/x.Y}\n      package=com.stremio.one\n      state=PlaybackState {state=%d, position=%d, buffered position=0, speed=1.0, updated=%d, actions=7}\nENCENDIDA %s 9.9\n";
+        Estado a = Estado.leer(String.format(b, 3, 60000, 100000, "101.00"));
+        assertEquals(30, Estado.leer(String.format(b, 3, 94000, 104000, "104.50")).salto(a));
+        assertEquals(-10, Estado.leer(String.format(b, 3, 53000, 104000, "104.50")).salto(a));
+        assertEquals(0, Estado.leer(String.format(b, 3, 60000, 100000, "104.50")).salto(a));
+        Estado q = Estado.leer(String.format(b, 2, 60000, 100000, "101.00"));
+        assertEquals(15, Estado.leer(String.format(b, 2, 75000, 104000, "104.50")).salto(q));
     }
 
     private void dibujar(View v, Canvas c, int x) { c.save(); c.translate(x, 0); c.clipRect(0, 0, v.getWidth(), v.getHeight()); v.draw(c); c.restore(); }

@@ -118,6 +118,8 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
             if (t != tele) return;
             despierta = e.despierta;
             control.enStremio(e.despierta && e.app.startsWith("com.stremio"));
+            android.content.SharedPreferences p = getPreferences(MODE_PRIVATE);
+            control.saltos(p.getInt("atras:" + e.app, 0), p.getInt("adelante:" + e.app, 0));
             control.volumen(e.volumen, e.maximo);
             control.reproduciendo(Boolean.TRUE.equals(e.reproduciendo));
             if (System.currentTimeMillis() < ocupadaHasta) return;
@@ -125,6 +127,10 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
             else control.estado(e.app.startsWith("com.stremio") ? "En Stremio" : e.app.contains("youtube") ? "En YouTube"
                     : e.app.startsWith("com.spotify") ? "En Spotify" : "Conectado", VERDE);
         });
+    }
+
+    @Override public void salto(Tele t, String app, boolean adelante, int s) {
+        getPreferences(MODE_PRIVATE).edit().putInt((adelante ? "adelante:" : "atras:") + app, s).apply();
     }
 
     @Override public void aviso(String texto) { ocupadaHasta = 0; runOnUiThread(() -> Toast.makeText(this, texto, Toast.LENGTH_SHORT).show()); }
@@ -172,9 +178,9 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         control.raton(puede);
     }
 
-    @Override public void moverRaton(float dx, float dy, int rueda) {
+    @Override public void moverRaton(float dx, float dy) {
         Raton r = tele == null ? null : tele.raton();
-        if (r != null) r.mover(dx, dy, rueda);
+        if (r != null) r.mover(dx, dy);
     }
 
     @Override public void clicRaton() {
@@ -183,7 +189,10 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     }
 
     @SuppressWarnings("deprecation")
-    @Override public void onBackPressed() { if (!control.cerrarMenu()) super.onBackPressed(); }
+    @Override public void onBackPressed() {
+        if (control.enRaton()) raton(false);
+        else if (!control.cerrarMenu()) super.onBackPressed();
+    }
 
     private boolean hayTele() {
         if (tele != null) return true;      // si está conectando, queda en la cola

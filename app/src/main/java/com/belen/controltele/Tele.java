@@ -21,6 +21,7 @@ class Tele {
         void fallo(Tele t, Exception e);
         void novedades(Tele t, Estado e);
         void aviso(String texto);
+        void salto(Tele t, String app, boolean adelante, int segundos);
     }
 
     interface Tarea { void hacer() throws Exception; }
@@ -64,7 +65,26 @@ class Tele {
         });
     }
 
-    void tecla(int codigo) { encolar(9000, () -> apretar(codigo)); }
+    void tecla(int codigo) {
+        encolar(9000, () -> apretar(codigo));
+        if (codigo == 89 || codigo == 90) {
+            if (toques++ == 0) { base = ultimo; sentido = codigo; }
+            tocadoEn = System.currentTimeMillis();
+        }
+    }
+
+    // Cuánto salta cada app no figura en ningún lado: se mide con el primer toque suelto.
+    private Estado ultimo, base;
+    private volatile int toques, sentido;
+    private volatile long tocadoEn;
+
+    private void medirSalto(Estado e, long pedido) {
+        if (toques == 0) { ultimo = e; return; }
+        if (pedido - tocadoEn < 1500) return;
+        int s = toques == 1 ? e.salto(base) : 0;
+        if (s != 0 && (s > 0) == (sentido == 90)) oyente.salto(this, e.app, s > 0, Math.abs(s));
+        toques = 0; ultimo = e;
+    }
 
     /** Para mantener apretado: si la tele viene atrasada, no acumula toques. */
     void repetir(int codigo) { if (pendientes.get() < 2) tecla(codigo); }
@@ -160,10 +180,12 @@ class Tele {
         if (!lista() || sondeando || moviendoVolumen) return;
         sondeando = true;
         venceSondeo = System.currentTimeMillis() + 12000;
+        long pedido = System.currentTimeMillis();
         sondeo.execute(() -> {
             try {
                 if (secundaria == null) secundaria = Dadb.create(ip, 5555, clave(carpeta), 4000, 0);
                 Estado e = Estado.leer(secundaria.shell(Estado.CONSULTA).getAllOutput());
+                medirSalto(e, pedido);
                 if (!moviendoVolumen) volumen = e.volumen;
                 if (!cerrada) oyente.novedades(this, e);
             } catch (Exception e) {

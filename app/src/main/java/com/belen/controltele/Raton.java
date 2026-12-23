@@ -15,7 +15,7 @@ class Raton {
     private final ExecutorService hilo = Executors.newSingleThreadExecutor();
     private volatile AdbStream canal;
     private volatile boolean cerrado;
-    private float dx, dy; private int rueda; private boolean enCola;
+    private float dx, dy; private boolean enCola;
 
     void abrir(Dadb tele, java.util.function.Consumer<Exception> siFalla) {
         hacer(() -> {
@@ -28,32 +28,32 @@ class Raton {
     private java.util.function.Consumer<Exception> falla = e -> { };
 
     /** Junta los movimientos mientras se manda el anterior: así nunca queda atrasado. */
-    synchronized void mover(float x, float y, int r) {
-        dx += x; dy += y; rueda += r;
+    synchronized void mover(float x, float y) {
+        dx += x; dy += y;
         if (!enCola) { enCola = true; hacer(this::mandar, falla); }
     }
 
     void clic() {
-        hacer(() -> { reporte(1, 0, 0, 0); Thread.sleep(40); reporte(0, 0, 0, 0); }, falla);
+        hacer(() -> { reporte(1, 0, 0); Thread.sleep(40); reporte(0, 0, 0); }, falla);
     }
 
     private void mandar() throws Exception {
         while (true) {
-            int x, y, r;
+            int x, y;
             synchronized (this) {
-                x = tope((int) dx); y = tope((int) dy); r = tope(rueda);
-                if (x == 0 && y == 0 && r == 0) { enCola = false; return; }
-                dx -= x; dy -= y; rueda -= r;
+                x = tope((int) dx); y = tope((int) dy);
+                if (x == 0 && y == 0) { enCola = false; return; }
+                dx -= x; dy -= y;
             }
-            reporte(0, x, y, r);
+            reporte(0, x, y);
             Thread.sleep(8);
         }
     }
 
     private static int tope(int v) { return Math.max(-127, Math.min(127, v)); }
 
-    private void reporte(int boton, int x, int y, int r) throws Exception {
-        canal.getSink().writeUtf8("{\"id\":1,\"command\":\"report\",\"report\":[" + boton + "," + (x & 255) + "," + (y & 255) + "," + (r & 255) + "]}\n").flush();
+    private void reporte(int boton, int x, int y) throws Exception {
+        canal.getSink().writeUtf8("{\"id\":1,\"command\":\"report\",\"report\":[" + boton + "," + (x & 255) + "," + (y & 255) + ",0]}\n").flush();
     }
 
     private void hacer(Tele.Tarea t, java.util.function.Consumer<Exception> siFalla) {

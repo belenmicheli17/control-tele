@@ -9,12 +9,28 @@ class Estado {
             "dumpsys power | grep mWakefulness=;"
             + "dumpsys window | grep mCurrentFocus;"
             + "dumpsys media_session | grep -E ' package=|state=PlaybackState';"
+            + "echo ENCENDIDA $(cat /proc/uptime);"
             + "dumpsys audio | grep -A 8 -e '- STREAM_MUSIC:'";
 
     boolean despierta = true;
     String app = "";
     Boolean reproduciendo;      // null: la app no lo informa
     int volumen = -1, maximo = -1;
+    private long posicion = -1, actualizada, ahora = -1;
+    private double velocidad;
+
+    /** Por dónde debería ir el video en ese momento del reloj de la tele, o -1 si no se sabe. */
+    long posicionEn(long reloj) {
+        return posicion < 0 ? -1 : posicion + (Boolean.TRUE.equals(reproduciendo) ? (long) ((reloj - actualizada) * velocidad) : 0);
+    }
+
+    /** Segundos que saltó respecto de antes; 0 si no se puede saber. Redondea al múltiplo de 5 más cercano. */
+    int salto(Estado antes) {
+        if (antes == null || !app.equals(antes.app) || ahora < 0 || posicion < 0 || antes.posicion < 0) return 0;
+        double s = (posicionEn(ahora) - antes.posicionEn(ahora)) / 1000.0;
+        int r = (int) Math.round(s / 5) * 5;
+        return Math.abs(r) <= 120 && Math.abs(s - r) <= 2 ? r : 0;
+    }
 
     static Estado leer(String t) {
         Estado e = new Estado();
@@ -25,16 +41,24 @@ class Estado {
 
         String paquete = "";
         Boolean otra = null;
-        Matcher m = Pattern.compile(" package=(\\S+)|state=PlaybackState \\{state=(?:\\w+\\()?(\\d+)").matcher(t);
+        Matcher m = Pattern.compile(" package=(\\S+)|state=PlaybackState \\{state=(?:\\w+\\()?(\\d+)\\)?(?:, position=(\\d+))?(?:.*?speed=([\\d.]+), updated=(\\d+))?").matcher(t);
         while (m.find()) {
             if (m.group(1) != null) { paquete = m.group(1); continue; }
             int s = Integer.parseInt(m.group(2));
             Boolean andando = s == 3 || s == 6 ? Boolean.TRUE : s == 2 ? Boolean.FALSE : null;
             if (andando == null) continue;
-            if (paquete.equals(e.app)) e.reproduciendo = andando;
+            if (paquete.equals(e.app)) {
+                e.reproduciendo = andando;
+                if (m.group(3) != null && m.group(5) != null) {
+                    e.posicion = Long.parseLong(m.group(3)); e.velocidad = Double.parseDouble(m.group(4)); e.actualizada = Long.parseLong(m.group(5));
+                }
+            }
             else if (otra == null || andando) otra = andando;
         }
         if (e.reproduciendo == null) e.reproduciendo = otra;
+
+        String u = buscar(t, "ENCENDIDA (\\d+\\.\\d+)");
+        if (u != null) e.ahora = (long) (Double.parseDouble(u) * 1000);
 
         int i = t.indexOf("- STREAM_MUSIC:");
         if (i >= 0) {
