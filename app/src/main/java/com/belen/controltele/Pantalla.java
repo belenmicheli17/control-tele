@@ -7,11 +7,10 @@ import android.graphics.BitmapFactory;
 import java.io.InputStream;
 
 /**
- * Elige subtítulos y audio en el reproductor de Stremio mirando la pantalla:
- * Stremio no acepta teclas directas y no siempre deja leer sus menús.
- * Las imágenes de assets salen de la app en inglés, en 1920x1080.
+ * Usa los menús de Stremio y YouTube mirando la pantalla, porque no tienen un acceso directo.
+ * Las imágenes de assets salen de Stremio en inglés y YouTube en español, en 1920x1080.
  */
-class Stremio {
+class Pantalla {
     /** Lo que se necesita de la tele. */
     interface Manos {
         byte[] foto() throws Exception;
@@ -23,7 +22,7 @@ class Stremio {
     private final Manos tele;
     private final AssetManager archivos;
 
-    Stremio(Manos tele, AssetManager archivos) { this.tele = tele; this.archivos = archivos; }
+    Pantalla(Manos tele, AssetManager archivos) { this.tele = tele; this.archivos = archivos; }
 
     /** Devuelve null si salió bien, o el mensaje para mostrar. */
     String elegir(boolean audio, String idioma) throws Exception {
@@ -67,6 +66,27 @@ class Stremio {
         tele.tecla(4);  // cierra el menú: ya comprobamos que está abierto
         if (p != null) return null;
         return "Acá no hay " + (audio ? "audio" : "subtítulos") + " en " + (idioma.equals("ingles") ? "inglés" : "español");
+    }
+
+    /** YouTube recién abierto en su página principal: menú izquierdo, Biblioteca (ahí está el historial). */
+    String historialYouTube() throws Exception {
+        Vista palabra = modelo("yt_biblioteca");
+        for (int i = 0; i < 9; i++) {
+            Thread.sleep(i < 2 ? 1200 : 700);
+            Vista v = mirar();
+            int marcada = v.resaltadaYouTube();
+            int[] p = marcada < 0 ? null : v.primero(palabra, 108, 132, 120, 1000, .85);
+            if (p == null) { if (i > 1) tele.tecla(21); continue; }
+            int pasos = Math.round((p[1] + palabra.alto / 2f - marcada) / 78f);
+            for (int k = 0; k < Math.abs(pasos); k++) { tele.tecla(pasos > 0 ? 20 : 19); Thread.sleep(180); }
+            Thread.sleep(300);
+            v = mirar();
+            p = v.primero(palabra, 108, 132, 120, 1000, .85);
+            if (p == null || Math.abs(p[1] + palabra.alto / 2 - v.resaltadaYouTube()) > 25) continue;
+            tele.tecla(23);
+            return null;
+        }
+        return "No llegué al historial. Si YouTube te pide elegir la cuenta, elegila y probá de nuevo";
     }
 
     private Vista mirar() throws Exception {

@@ -201,6 +201,11 @@ public class ControlView extends View {
         if (reproduciendo) { c.drawLine(172, 509.5f, 172, 530.5f, p); c.drawLine(188, 509.5f, 188, 530.5f, p); }
         else { p.setStyle(Paint.Style.FILL_AND_STROKE); c.drawPath(pathDe("M174.5 509.5L191.5 520L174.5 530.5Z"), p); }
 
+        if (enYouTube) {
+            pildora(c, "subtitulos", "audio", 24, 588, 312, 48);
+            icono(c, 134, 612, .95f, "M12 4a8 8 0 1 1-7.4 5M4.500 4.500V9H9M12 8v4.500l3 2", BLANCO);
+            texto(c, "Historial", 156, 617.5f, 16, BLANCO, Paint.Align.LEFT, media500);
+        } else {
         int capa = enStremio ? -1 : c.saveLayerAlpha(0, 570, ANCHO, 648, 90);
         pildora(c, "subtitulos", 24, 588, 151, 48); pildora(c, "audio", 185, 588, 151, 48);
         icono(c, 59, 612, .95f, "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM7 12h3M13.5 12H17M7 15.5h6M16 15.5h1", BLANCO);
@@ -208,10 +213,11 @@ public class ControlView extends View {
         icono(c, 234, 612, .95f, "M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3", BLANCO);
         texto(c, "Audio", 254, 617.5f, 16, BLANCO, Paint.Align.LEFT, media500);
         if (capa >= 0) c.restoreToCount(capa);
+        }
 
         pildora(c, "teclado", 24, 648, 312, 56);
         icono(c, 56, 676, 1.05f, "M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8", BLANCO);
-        texto(c, "Escribir o dictar", 82, 681.5f, 16, BLANCO, Paint.Align.LEFT, media500);
+        texto(c, enYouTube ? "Buscar en YouTube" : "Escribir o dictar", 82, 681.5f, 16, BLANCO, Paint.Align.LEFT, media500);
         blanca(c, 308, 676, 21, esta("microfono"));
         icono(c, 308, 676, .95f, "M12 3.5a3 3 0 0 1 3 3V11a3 3 0 0 1-6 0V6.5a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21", NEGRO);
         if (menu != null) menu(c);
@@ -278,7 +284,7 @@ public class ControlView extends View {
     // ---------- pad del mouse ----------
 
     private static final String RATON = "M12 3a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0V9a6 6 0 0 1 6-6zM12 7v3";
-    private boolean raton, enStremio; private int dedos, maxDedos; private float ux, uy, recorrido;
+    private boolean raton, enStremio, enYouTube; private int dedos, maxDedos; private float ux, uy, recorrido;
 
     void raton(boolean si) { raton = si; dedos = 0; enPad = saliendo = false; invalidate(); }
     boolean enRaton() { return raton; }
@@ -288,7 +294,11 @@ public class ControlView extends View {
         String x = a > 0 ? "\u2212" + a + " s" : "", y = b > 0 ? "+" + b + " s" : "";
         if (!x.equals(atrasa) || !y.equals(adelanta)) { atrasa = x; adelanta = y; invalidate(); }
     }
-    void enStremio(boolean si) { if (si != enStremio) { enStremio = si; invalidate(); } }
+    void app(String nombre) {
+        boolean s = nombre.startsWith("com.stremio"), y = nombre.equals("com.google.android.youtube.tv");
+        if (s == enStremio && y == enYouTube) return;
+        enStremio = s; enYouTube = y; if (!s) menu = null; invalidate();
+    }
 
     /** Dos dedos: cada tramo manda una flecha. En la tele es lo único que desplaza en todas las apps. */
     private void toquePad(MotionEvent e, float x, float y) {
@@ -357,6 +367,8 @@ public class ControlView extends View {
     private void blanca(Canvas c, float x, float y, float r, boolean apretado) {
         sombra(c, circulo(x, y, apretado ? r * .95f : r), apretado ? 0xFFE3E5EA : BLANCO, apretado ? 0xFFC6CAD2 : 0xFFD9DCE2, 4, 6);
     }
+
+    private void pildora(Canvas c, String id, String id2, float x, float y, float w, float h) { pildora(c, esta(id2) ? id2 : id, x, y, w, h); }
 
     private void pildora(Canvas c, String id, float x, float y, float w, float h) {
         Path t = rect(x, y, w, h, h / 2);
@@ -493,6 +505,7 @@ public class ControlView extends View {
 
     private void disparar(String id) {
         if (id.equals("play")) { reproduciendo = !reproduciendo; ignorarPlay = System.currentTimeMillis() + 3000; }
+        if (enYouTube && (id.equals("subtitulos") || id.equals("audio"))) { oyente.tocar("historial"); return; }
         if (enStremio && (id.equals("subtitulos") || id.equals("audio"))) { menu = id; invalidate(); return; }
         if (id.equals("raton")) { oyente.raton(true); return; }
         oyente.tocar(id);

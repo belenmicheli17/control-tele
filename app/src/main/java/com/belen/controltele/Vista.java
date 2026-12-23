@@ -37,6 +37,17 @@ class Vista {
         return mejor > 0 && parecido(m, bx, by, 1) >= minimo ? new int[]{bx, by} : null;
     }
 
+    /** Centro vertical de la opción resaltada (recuadro claro) del menú izquierdo de YouTube, o -1. */
+    int resaltadaYouTube() {
+        int inicio = -1;
+        for (int y = 100; y < 1000; y++) {
+            boolean claro = g[y * ancho + 60] > 200 && g[y * ancho + 440] > 200 && g[y * ancho + 462] > 200 && g[y * ancho + 20] < 80 && g[y * ancho + 490] < 120;
+            if (claro && inicio < 0) inicio = y;
+            if (!claro && inicio >= 0) { if (y - inicio > 40 && y - inicio < 90) return (y + inicio) / 2; inicio = -1; }
+        }
+        return -1;
+    }
+
     /** Primero de arriba para abajo que llegue al mínimo, en una columna de texto. */
     int[] primero(Vista m, int x1, int x2, int y1, int y2, double minimo) {
         for (int y = y1; y <= y2; y++)

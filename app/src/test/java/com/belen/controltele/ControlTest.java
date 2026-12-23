@@ -57,11 +57,12 @@ public class ControlTest {
         int w = 720, h = 1520; float s = Math.min(w / 360f, h / ControlView.ALTO), ox = (w - 360 * s) / 2, oy = (h - ControlView.ALTO * s) / 2;
         v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
         v.layout(0, 0, w, h);
-        v.estado("En Stremio", 0xFF3DDC84); v.volumen(9, 15); v.reproduciendo(true); v.enStremio(true); v.saltos(10, 30);
+        v.estado("En Stremio", 0xFF3DDC84); v.volumen(9, 15); v.reproduciendo(true); v.app("com.stremio.one"); v.saltos(10, 30);
         Bitmap b = Bitmap.createBitmap(w * 3, h, Bitmap.Config.ARGB_8888); Canvas lienzo = new Canvas(b);
         dibujar(v, lienzo, 0);
         tocar(v, 95, 612, s, ox, oy); dibujar(v, lienzo, w);
         tocar(v, 180, 540, s, ox, oy);
+        v.app("com.google.android.youtube.tv"); dibujar(v, lienzo, w); v.app("com.stremio.one");
         v.raton(true); dibujar(v, lienzo, w * 2);
         tocar(v, 140, 270, s, ox, oy);
         dosDedos(v, 60, 500, 180, 0, s, ox, oy); dosDedos(v, 60, 500, 0, -90, s, ox, oy);
@@ -69,6 +70,9 @@ public class ControlTest {
         assertEquals("[false:ingles, clic, izquierda, izquierda, izquierda, izquierda, izquierda, abajo, abajo, ratonfalse]", l.toString()); l.clear();
         new java.io.File("build").mkdirs();
         try (FileOutputStream o = new FileOutputStream("build/captura.png")) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+        v.app("com.google.android.youtube.tv"); tocar(v, 180, 612, s, ox, oy);
+        assertEquals("[historial]", l.toString()); l.clear();
+        assertEquals("https://www.youtube.com/results?search_query=el%20ni%C3%B1o%20%27so%C3%B1%C3%B3%27".replace("%27", "%27"), Tele.direccionBusqueda("el niño 'soñó'"));
         float[][] puntos = {{77,112},{180,112},{283,112},{140,270},{140,186},{140,354},{56,270},{224,270},{62,427},{140,427},{218,427},{180,520},{83,520},{277,520},{100,676},{308,676},{313,48},{60,45}};
         for (float[] q : puntos) { ev(v, 0, ox + q[0]*s, oy + q[1]*s); ev(v, 1, ox + q[0]*s, oy + q[1]*s); }
         assertEquals("[stremio, youtube, spotify, ok, arriba, abajo, izquierda, derecha, atras, inicio, ratontrue, play, retroceder, adelantar, teclado, microfono, apagar_corto, titulo]", l.toString());

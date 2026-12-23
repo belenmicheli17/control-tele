@@ -30,6 +30,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     private ControlView control;
     private Actualizador actualizador;
     private Tele tele;
+    private String app = "";
     private boolean visible, despierta = true, apagadaPorMi;
     private long prenderHasta;
     private volatile long ocupadaHasta;
@@ -104,7 +105,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
             if (t != tele) return;
             ocupadaHasta = 0;
             tele = null; fallos++;
-            control.raton(false); control.enStremio(false);
+            control.raton(false); app = ""; control.app(app);
             if (apagadaPorMi && !prendiendo()) { control.estado("Apagada", GRIS); return; }
             if (visible && (prendiendo() || fallos < 3)) {
                 control.estado(prendiendo() ? "Prendiendo…" : "Reconectando…", AMARILLO);
@@ -120,7 +121,8 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         runOnUiThread(() -> {
             if (t != tele) return;
             despierta = e.despierta;
-            control.enStremio(e.despierta && e.app.startsWith("com.stremio"));
+            app = e.despierta ? e.app : "";
+            control.app(app);
             android.content.SharedPreferences p = getPreferences(MODE_PRIVATE);
             control.saltos(p.getInt("atras:" + e.app, 0), p.getInt("adelante:" + e.app, 0));
             control.volumen(e.volumen, e.maximo);
@@ -149,6 +151,12 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
             case "ip": pedirIp(); return;
             case "titulo": if (tele == null) { fallos = 0; apagadaPorMi = false; conectar(); } return;
             case "subtitulos": case "audio": aviso("Funciona con Stremio abierto"); return;
+            case "historial":
+                if (tele == null || !tele.lista()) return;
+                control.estado("Abriendo el historial…", AMARILLO);
+                ocupadaHasta = System.currentTimeMillis() + 60000;
+                tele.historialYouTube(getAssets());
+                return;
             case "teclado": if (hayTele()) pedirTexto(); return;
             case "microfono": if (hayTele()) dictar(); return;
         }
@@ -225,12 +233,19 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         campo.setHint("Lo que querés buscar");
         campo.setSingleLine(true);
         campo.setImeOptions(EditorInfo.IME_ACTION_SEND);
-        AlertDialog d = dialogo("Escribir en la tele", campo)
-                .setPositiveButton("Enviar", (x, w) -> { if (tele != null) tele.escribir(campo.getText().toString()); })
-                .setNeutralButton("Borrar lo de la tele", (x, w) -> { if (tele != null) tele.borrarTexto(); })
+        AlertDialog d = dialogo(enYouTube() ? "Buscar en YouTube" : "Escribir en la tele", campo)
+                .setPositiveButton(enYouTube() ? "Buscar" : "Enviar", (x, w) -> mandarTexto(campo.getText().toString()))
+                .setNeutralButton(enYouTube() ? null : "Borrar lo de la tele", (x, w) -> { if (tele != null) tele.borrarTexto(); })
                 .create();
         campo.setOnEditorActionListener((v, accion, ev) -> { d.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); return true; });
         mostrar(d, campo);
+    }
+
+    private boolean enYouTube() { return app.equals("com.google.android.youtube.tv"); }
+
+    private void mandarTexto(String texto) {
+        if (tele == null) return;
+        if (enYouTube()) tele.buscarEnYouTube(texto); else tele.escribir(texto);
     }
 
     private void pedirIp() {
@@ -273,6 +288,6 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         ArrayList<String> r = datos.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if (r == null || r.isEmpty()) return;
         if (tele == null) conectar();
-        tele.escribir(r.get(0));
+        mandarTexto(r.get(0));
     }
 }

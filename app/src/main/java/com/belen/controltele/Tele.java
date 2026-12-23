@@ -123,19 +123,42 @@ class Tele {
     /** idioma: "espanol", "ingles", "desactivado" o null para solo abrir el menú. */
     void idiomaStremio(android.content.res.AssetManager archivos, boolean audio, String idioma) {
         encolar(60000, () -> {
-            String problema = new Stremio(new Stremio.Manos() {
-                @Override public byte[] foto() throws Exception {
-                    try (AdbStream s = principal.open("exec:screencap -p")) { return s.getSource().readByteArray(); }
-                }
-                @Override public void tecla(int codigo) throws Exception { apretar(codigo); }
-                @Override public void tocar(int x, int y) throws Exception {
-                    if (!orden("tap " + x + " " + y)) principal.shell("input tap " + x + " " + y);
-                }
-                @Override public void deslizar(int x, int y1, int y2) throws Exception {
-                    principal.shell("input swipe " + x + " " + y1 + " " + x + " " + y2 + " 500");
-                }
-            }, archivos).elegir(audio, idioma);
+            String problema = pantalla(archivos).elegir(audio, idioma);
             oyente.aviso(problema != null ? problema : idioma == null ? "Elegí con las flechas y OK" : "Listo");
+        });
+    }
+
+    private Pantalla pantalla(android.content.res.AssetManager archivos) {
+        return new Pantalla(new Pantalla.Manos() {
+            @Override public byte[] foto() throws Exception {
+                try (AdbStream s = principal.open("exec:screencap -p")) { return s.getSource().readByteArray(); }
+            }
+            @Override public void tecla(int codigo) throws Exception { apretar(codigo); }
+            @Override public void tocar(int x, int y) throws Exception {
+                if (!orden("tap " + x + " " + y)) principal.shell("input tap " + x + " " + y);
+            }
+            @Override public void deslizar(int x, int y1, int y2) throws Exception {
+                principal.shell("input swipe " + x + " " + y1 + " " + x + " " + y2 + " 500");
+            }
+        }, archivos);
+    }
+
+    private static final String YOUTUBE = "am start -a android.intent.action.VIEW -p com.google.android.youtube.tv -d ";
+
+    static String direccionBusqueda(String texto) {
+        try { return "https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode(texto.trim(), "UTF-8").replace("+", "%20"); }
+        catch (java.io.UnsupportedEncodingException imposible) { throw new AssertionError(imposible); }
+    }
+
+    void buscarEnYouTube(String texto) {
+        if (!texto.trim().isEmpty()) encolar(15000, () -> principal.shell(YOUTUBE + "'" + direccionBusqueda(texto) + "'"));
+    }
+
+    void historialYouTube(android.content.res.AssetManager archivos) {
+        encolar(60000, () -> {
+            principal.shell(YOUTUBE + "'https://www.youtube.com/feed/history'");
+            String problema = pantalla(archivos).historialYouTube();
+            oyente.aviso(problema != null ? problema : "Listo");
         });
     }
 
