@@ -33,7 +33,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     private boolean visible, despierta = true, apagadaPorMi;
     private long prenderHasta;
     private volatile long ocupadaHasta;
-    private int fallos;
+    private int fallos, latidos;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -46,6 +46,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
 
     @Override protected void onResume() {
         super.onResume();
+        reloj.removeCallbacksAndMessages(null);
         visible = true; fallos = 0; apagadaPorMi = false;
         if (tele == null) conectar();
         reloj.post(latido);
@@ -57,6 +58,8 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         visible = false;
         reloj.removeCallbacksAndMessages(null);
         raton(false);
+        // Con el celu guardado no tiene sentido ocupar al aparato
+        reloj.postDelayed(() -> { if (tele != null) tele.cerrar(); tele = null; }, 120000);
     }
 
     @Override protected void onDestroy() {
@@ -68,7 +71,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     private final Runnable latido = new Runnable() {
         @Override public void run() {
             if (tele != null && tele.trabada()) { tele.cerrar(); fallo(tele, null); }
-            if (tele != null) tele.consultar();
+            if (++latidos % 2 == 0 && tele != null) tele.consultar();
             reloj.postDelayed(this, 2000);
         }
     };

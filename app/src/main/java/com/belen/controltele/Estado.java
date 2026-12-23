@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 class Estado {
     static final String CONSULTA =
             "dumpsys power | grep mWakefulness=;"
-            + "dumpsys window | grep mCurrentFocus;"
+            + "dumpsys window displays | grep mCurrentFocus || dumpsys window | grep mCurrentFocus;"
             + "dumpsys media_session | grep -E ' package=|state=PlaybackState';"
             + "echo ENCENDIDA $(cat /proc/uptime);"
             + "dumpsys audio | grep -A 8 -e '- STREAM_MUSIC:'";
