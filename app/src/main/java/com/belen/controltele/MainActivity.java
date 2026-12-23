@@ -17,6 +17,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import dadb.AdbKeyPair;
+import dadb.AdbStream;
 import dadb.Dadb;
 
 /** Control de prueba: izquierda, OK y derecha, por ADB sobre WiFi. */
@@ -25,6 +26,8 @@ public class MainActivity extends Activity {
     private final ExecutorService red = Executors.newSingleThreadExecutor();
     private Dadb tele;
     private String ipConectada;
+    private AdbStream canal;
+    private AdbStream proceso;
     private EditText ip;
     private TextView estado;
 
@@ -60,6 +63,18 @@ public class MainActivity extends Activity {
         pantalla.addView(fila);
 
         setContentView(pantalla);
+
+        // Conecta al abrir, para que el primer toque ya sea rápido.
+        final String destino = ip.getText().toString().trim();
+        red.execute(() -> {
+            try {
+                conectar(destino);
+                mostrar("Conectado");
+            } catch (Exception e) {
+                cerrar();
+                mostrar("No se pudo: " + e.getMessage());
+            }
+        });
     }
 
     private Button boton(String texto, final int tecla) {
@@ -89,19 +104,57 @@ public class MainActivity extends Activity {
         getPreferences(MODE_PRIVATE).edit().putString("ip", destino).apply();
         red.execute(() -> {
             try {
-                if (tele == null || !destino.equals(ipConectada)) {
+                conectar(destino);
+                try {
+                    apretar(tecla);
+                } catch (Exception cortado) {
+                    // La tele se reinició o se cortó el WiFi: un reintento desde cero.
                     cerrar();
-                    mostrar("Conectando… si la tele pide permiso, aceptalo");
-                    tele = Dadb.create(destino, 5555, clave());
-                    ipConectada = destino;
+                    conectar(destino);
+                    apretar(tecla);
                 }
-                tele.shell("input keyevent " + tecla);
-                mostrar("Conectado");
+                mostrar(canal != null ? "Conectado" : "Conectado (modo lento)");
             } catch (Exception e) {
                 cerrar();
                 mostrar("No se pudo: " + e.getMessage());
             }
         });
+    }
+
+    private void conectar(String destino) throws Exception {
+        if (tele != null && destino.equals(ipConectada)) return;
+        cerrar();
+        mostrar("Conectando… si la tele pide permiso, aceptalo");
+        tele = Dadb.create(destino, 5555, clave());
+        ipConectada = destino;
+        abrirCanalRapido();
+    }
+
+    // "input keyevent" arranca un programa en cada toque (tarda segundos).
+    // "monkey --port" queda abierto en la tele y recibe las teclas al instante.
+    private void abrirCanalRapido() throws Exception {
+        mostrar("Preparando el control…");
+        tele.shell("echo listo"); // asegura que la conexión y el permiso estén OK
+        for (int intento = 0; intento < 20; intento++) {
+            try {
+                canal = tele.open("tcp:1080");
+                return;
+            } catch (Exception todaviaNo) {
+                if (intento == 0) proceso = tele.open("shell:monkey --port 1080");
+                Thread.sleep(500);
+            }
+        }
+        canal = null; // no arrancó: se usa el modo lento
+    }
+
+    private void apretar(int tecla) throws Exception {
+        if (canal == null) {
+            tele.shell("input keyevent " + tecla);
+            return;
+        }
+        canal.getSink().writeUtf8("press " + tecla + "\n").flush();
+        String respuesta = canal.getSource().readUtf8LineStrict();
+        if (!respuesta.startsWith("OK")) tele.shell("input keyevent " + tecla);
     }
 
     // La clave se crea una sola vez, así la tele recuerda este celu.
@@ -113,6 +166,16 @@ public class MainActivity extends Activity {
     }
 
     private void cerrar() {
+        try {
+            if (canal != null) canal.close();
+        } catch (Exception ignorada) {
+        }
+        try {
+            if (proceso != null) proceso.close();
+        } catch (Exception ignorada) {
+        }
+        canal = null;
+        proceso = null;
         try {
             if (tele != null) tele.close();
         } catch (Exception ignorada) {
