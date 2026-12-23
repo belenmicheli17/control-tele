@@ -35,7 +35,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     private boolean visible, despierta = true, apagadaPorMi;
     private long prenderHasta;
     private volatile long ocupadaHasta;
-    private int fallos, latidos;
+    private int fallos, nivelVisto;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -77,7 +77,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     private final Runnable latido = new Runnable() {
         @Override public void run() {
             if (tele != null && tele.trabada()) { tele.cerrar(); fallo(tele, null); }
-            if ((++latidos % 2 == 0 || cambiandoA != null) && tele != null) tele.consultar();
+            if (tele != null) tele.consultar(cambiandoA != null);
             reloj.postDelayed(this, 2000);
         }
     };
@@ -101,7 +101,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
             fallos = 0; despierta = true; apagadaPorMi = false;
             control.estado("Conectado", VERDE);
             if (prendiendo()) { prenderHasta = 0; t.prender(); }
-            t.consultar();
+            t.consultar(true);
         });
     }
 
@@ -130,6 +130,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
             control.app(app);
             android.content.SharedPreferences p = getPreferences(MODE_PRIVATE);
             control.saltos(p.getInt("atras:" + e.app, 0), p.getInt("adelante:" + e.app, 0));
+            if (e.volumen >= 0) nivelVisto = e.volumen;
             control.volumen(e.volumen, e.maximo);
             control.reproduciendo(Boolean.TRUE.equals(e.reproduciendo));
             if (cambiandoA != null && destino.contains(e.app)) { cambiandoA = null; ocupadaHasta = 0; }
@@ -192,14 +193,17 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         ocupadaHasta = System.currentTimeMillis() + 15000;
         control.estado("Cambiando a " + nombre + "…", AMARILLO);
         tele.abrirApp(nombre, paquetes);
-        for (int ms : new int[]{1000, 3000}) reloj.postDelayed(() -> { if (tele != null) tele.consultar(); }, ms);
+        for (int ms : new int[]{1000, 3000}) reloj.postDelayed(() -> { if (tele != null) tele.consultar(true); }, ms);
     }
 
     @Override public void repetir(String boton) {
         if (tele != null && tele.lista()) tele.repetir(TECLAS.get(boton));
     }
 
-    @Override public void volumen(int nivel) { if (tele != null && tele.lista()) tele.volumen(nivel); }
+    @Override public void volumen(int nivel) {
+        if (tele != null && tele.lista()) tele.volumen(nivel, nivelVisto);
+        nivelVisto = nivel;
+    }
 
     @Override public void idioma(boolean audio, String cual) {
         if (tele == null || !tele.lista()) return;

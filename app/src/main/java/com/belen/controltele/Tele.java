@@ -14,6 +14,9 @@ import dadb.Dadb;
 /**
  * Una conexión con la tele por ADB sobre WiFi. Si se traba, se descarta entera
  * con cerrar() y se crea otra: no se intenta repararla.
+ *
+ * Los botones y las consultas van por conexiones separadas: que la tele tarde en
+ * contar qué está haciendo (cargando un video, por ejemplo) no frena los botones.
  */
 class Tele {
     interface Oyente {
@@ -30,14 +33,15 @@ class Tele {
     private final File carpeta;
     private final Oyente oyente;
     private final ExecutorService cola = Executors.newSingleThreadExecutor();
-    private final ExecutorService sondeo = Executors.newSingleThreadExecutor();
+    private volatile ExecutorService sondeo = Executors.newSingleThreadExecutor();
     private final AtomicInteger pendientes = new AtomicInteger();
 
     private volatile Dadb principal, secundaria;
     private volatile AdbStream proceso, canal;
     private volatile Raton raton;
     private volatile boolean cerrada, lista, sondeando, moviendoVolumen;
-    private volatile long venceCola, venceSondeo;
+    private volatile long venceCola, venceSondeo, proximoSondeo;
+    private volatile int sondeosFallidos;
     private volatile int volumen = -1, objetivo;
 
     Tele(String ip, File carpeta, Oyente oyente) {
@@ -50,14 +54,17 @@ class Tele {
 
     boolean trabada() {
         long ahora = System.currentTimeMillis();
-        return !cerrada && ((venceCola > 0 && ahora > venceCola) || (venceSondeo > 0 && ahora > venceSondeo));
+        if (venceSondeo > 0 && ahora > venceSondeo) soltarSondeo();
+        return !cerrada && ((venceCola > 0 && ahora > venceCola) || sondeosFallidos >= 4);
     }
 
     void conectar() {
         // El primer tiempo es largo: la tele puede estar mostrando el permiso.
         encolar(25000, () -> {
             principal = Dadb.create(ip, 5555, clave(carpeta), 4000, 0);
-            principal.shell("echo listo");
+            // Un cierre brusco puede dejar el receptor anterior ocupado con una conexión muerta.
+            // Los corchetes evitan que la orden se encuentre a sí misma.
+            principal.shell("pkill -f 'commands[.]monkey'; pkill -f 'commands[.]hid'; echo listo");
             venceCola = System.currentTimeMillis() + 20000;
             abrirCanal();
             lista = true;
@@ -66,7 +73,7 @@ class Tele {
     }
 
     void tecla(int codigo) {
-        encolar(9000, () -> apretar(codigo));
+        encolar(15000, () -> apretar(codigo));
         if (codigo == 89 || codigo == 90) {
             if (toques++ == 0) { base = ultimo; sentido = codigo; }
             tocadoEn = System.currentTimeMillis();
@@ -207,22 +214,18 @@ class Tele {
     }
 
     /** Lleva el volumen al nivel pedido de a un paso; si el pedido cambia en el camino, lo sigue. */
-    void volumen(int nuevo) {
+    void volumen(int nuevo, int actual) {
         objetivo = nuevo;
-        if (moviendoVolumen || volumen < 0) return;
+        if (moviendoVolumen) return;
+        if (volumen < 0) volumen = actual;      // todavía no contestó: se mueve desde lo que se ve
         moviendoVolumen = true;
         encolar(20000, () -> {
             try {
-                for (int vuelta = 0; vuelta < 3; vuelta++) {
-                    while (volumen != objetivo) {
-                        boolean sube = objetivo > volumen;
-                        apretar(sube ? 24 : 25);
-                        volumen += sube ? 1 : -1;
-                    }
-                    Thread.sleep(200);
-                    Estado real = Estado.leer(principal.shell(Estado.CONSULTA).getAllOutput());
-                    if (real.volumen < 0 || real.volumen == objetivo) break;
-                    volumen = real.volumen;
+                while (volumen != objetivo) {
+                    boolean sube = objetivo > volumen;
+                    apretar(sube ? 24 : 25);
+                    volumen += sube ? 1 : -1;
+                    venceCola = System.currentTimeMillis() + 15000;
                 }
             } finally {
                 moviendoVolumen = false;
@@ -230,25 +233,47 @@ class Tele {
         });
     }
 
-    void consultar() {
-        if (!lista() || sondeando || moviendoVolumen) return;
-        sondeando = true;
-        venceSondeo = System.currentTimeMillis() + 12000;
+    /** Si la tele está cargada, espera más entre consulta y consulta para no sumarle trabajo. */
+    void consultar(boolean ya) {
         long pedido = System.currentTimeMillis();
+        if (!lista() || sondeando || moviendoVolumen || (!ya && pedido < proximoSondeo)) return;
+        sondeando = true;
+        venceSondeo = pedido + 20000;
         sondeo.execute(() -> {
             try {
                 if (secundaria == null) secundaria = Dadb.create(ip, 5555, clave(carpeta), 4000, 0);
-                Estado e = Estado.leer(secundaria.shell(Estado.CONSULTA).getAllOutput());
+                Dadb d = secundaria;
+                Estado e = Estado.leer(d.shell(Estado.CONSULTA).getAllOutput());
+                if (d != secundaria) return;      // llegó tarde, ya se descartó
+                long fin = System.currentTimeMillis();
+                sondeosFallidos = 0;
+                proximoSondeo = fin + Math.max(4000, (fin - pedido) * 4);
                 medirSalto(e, pedido);
-                if (!moviendoVolumen) volumen = e.volumen;
+                if (!moviendoVolumen && e.volumen >= 0) volumen = e.volumen;
                 if (!cerrada) oyente.novedades(this, e);
+                venceSondeo = 0; sondeando = false;
             } catch (Exception e) {
-                fallar(e);
-            } finally {
-                venceSondeo = 0;
-                sondeando = false;
+                if (venceSondeo > 0) soltarSondeo();
             }
         });
+    }
+
+    private synchronized void soltarSondeo() {
+        if (venceSondeo == 0) return;
+        Dadb vieja = secundaria;
+        secundaria = null; venceSondeo = 0;
+        sondeo.shutdownNow();
+        sondeo = Executors.newSingleThreadExecutor();
+        proximoSondeo = System.currentTimeMillis() + 10000;
+        sondeosFallidos++;
+        sondeando = false;
+        cerrarAparte(vieja);
+    }
+
+    // Cerrar puede quedar esperando si la red se cortó: cada cosa en su hilo, nunca en la pantalla.
+    private static void cerrarAparte(AutoCloseable... cosas) {
+        for (AutoCloseable c : cosas)
+            if (c != null) new Thread(() -> { try { c.close(); } catch (Exception ignorada) { } }).start();
     }
 
     void cerrar() {
@@ -256,11 +281,7 @@ class Tele {
         if (raton != null) raton.cerrar();
         cola.shutdownNow();
         sondeo.shutdownNow();
-        // Cerrar puede tardar si la red se cortó: nunca en la pantalla.
-        new Thread(() -> {
-            for (AutoCloseable c : new AutoCloseable[]{canal, proceso, principal, secundaria})
-                try { if (c != null) c.close(); } catch (Exception ignorada) { }
-        }).start();
+        cerrarAparte(canal, proceso, principal, secundaria);
     }
 
     private void encolar(long limite, Tarea t) {
@@ -292,13 +313,15 @@ class Tele {
     // "input keyevent" arranca un programa en cada toque (tarda segundos).
     // "monkey --port" queda abierto en la tele y recibe las teclas al instante.
     private void abrirCanal() throws Exception {
-        for (int i = 0; i < 20; i++) {
+        proceso = principal.open("shell:monkey --port 1080");
+        for (int i = 0; i < 36; i++) {
+            Thread.sleep(400);
             try {
                 canal = principal.open("tcp:1080");
-                return;
+                if (orden("getvar build.version.sdk")) return;     // contesta de verdad
+                canal = null;
             } catch (IOException todaviaNo) {
-                if (i == 0) proceso = principal.open("shell:monkey --port 1080");
-                Thread.sleep(500);
+                canal = null;
             }
         }
     }
