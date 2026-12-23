@@ -318,8 +318,8 @@ class Tele {
             Thread.sleep(400);
             try {
                 canal = principal.open("tcp:1080");
-                if (orden("getvar build.version.sdk")) return;     // contesta de verdad
-                canal = null;
+                orden("getvar build.version.sdk");      // si vuelve cualquier respuesta, está escuchando
+                return;
             } catch (IOException todaviaNo) {
                 canal = null;
             }
