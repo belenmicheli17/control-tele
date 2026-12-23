@@ -89,6 +89,15 @@ class Tele {
     /** Para mantener apretado: si la tele viene atrasada, no acumula toques. */
     void repetir(int codigo) { if (pendientes.get() < 2) tecla(codigo); }
 
+    /** La tecla Inicio mandada por acá siempre abre el inicio de fábrica: se abre Projectivy directo, si está. */
+    void inicio() {
+        encolar(12000, () -> {
+            String r = principal.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME"
+                    + " -n com.spocky.projengmenu/.ui.home.MainActivity 2>&1").getAllOutput();
+            if (r.contains("Error")) apretar(3);
+        });
+    }
+
     void abrirApp(String nombre, String... paquetes) {
         encolar(15000, () -> {
             for (String p : paquetes)

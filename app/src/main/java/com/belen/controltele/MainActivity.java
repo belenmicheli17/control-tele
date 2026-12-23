@@ -168,6 +168,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         }
         if (!hayTele()) return;
         switch (boton) {
+            case "inicio": tele.inicio(); break;
             case "stremio": tele.abrirApp("Stremio", "com.stremio.one"); break;
             case "youtube": tele.abrirApp("YouTube", "com.google.android.youtube.tv", "com.google.android.youtube"); break;
             case "spotify": tele.abrirApp("Spotify", "com.spotify.tv.android", "com.spotify.music"); break;
