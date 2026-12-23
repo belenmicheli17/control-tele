@@ -12,6 +12,9 @@ class Raton {
             + "\"descriptor\":[5,1,9,2,161,1,9,1,161,0,5,9,25,1,41,3,21,0,37,1,149,3,117,1,129,2,149,1,117,5,129,3,"
             + "5,1,9,48,9,49,9,56,21,129,37,127,117,8,149,3,129,6,192,192]}\n";
 
+    /** El programa del mouse no se cierra solo al cortar la conexión. */
+    static final String LIMPIAR = "pkill -f 'commands[.]hid'";
+
     private final ExecutorService hilo = Executors.newSingleThreadExecutor();
     private volatile AdbStream canal;
     private volatile boolean cerrado;
@@ -19,6 +22,7 @@ class Raton {
 
     void abrir(Dadb tele, java.util.function.Consumer<Exception> siFalla) {
         hacer(() -> {
+            tele.shell(LIMPIAR);
             canal = tele.open("exec:hid -");
             canal.getSink().writeUtf8(REGISTRO).flush();
         }, siFalla);

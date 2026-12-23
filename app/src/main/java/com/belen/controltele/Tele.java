@@ -201,7 +201,10 @@ class Tele {
     }
 
     void raton(boolean encender) {
-        if (raton != null) { raton.cerrar(); raton = null; }
+        if (raton != null) {
+            raton.cerrar(); raton = null;
+            encolar(15000, () -> { if (raton == null) principal.shell(Raton.LIMPIAR); });
+        }
         if (encender && lista()) { raton = new Raton(); raton.abrir(principal, this::fallar); }
     }
 
