@@ -89,6 +89,20 @@ class Pantalla {
         return "No llegué al historial. Si YouTube te pide elegir la cuenta, elegila y probá de nuevo";
     }
 
+    /** Camino corto: si el menú de arriba ya se ve, lo toca. Devuelve si seguro que entró. */
+    boolean bibliotecaDirecta() throws Exception {
+        Vista palabra = modelo("sp_biblioteca"), antes = mirar();
+        int[] p = antes.buscar(palabra, 900, 80, 1300, 130, 2, .85);
+        if (p == null) return false;
+        tele.tocar(p[0] + palabra.ancho / 2, p[1] + palabra.alto / 2);
+        for (int i = 0; i < 3; i++) {
+            Thread.sleep(900);
+            Vista v = mirar();
+            if (v.menuLiso() && v.cambio(antes) > 6) return true;
+        }
+        return false;
+    }
+
     /** Spotify recién puesto en su buscador, donde el menú de arriba está siempre a la vista. */
     String bibliotecaSpotify() throws Exception {
         Vista palabra = modelo("sp_biblioteca"), antes = null; int[] p = null;

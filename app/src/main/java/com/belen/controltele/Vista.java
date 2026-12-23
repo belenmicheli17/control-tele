@@ -55,6 +55,14 @@ class Vista {
         return (int) (suma / n);
     }
 
+    /** Si detrás del menú superior de Spotify hay un fondo liso (todas sus páginas menos Inicio). */
+    boolean menuLiso() {
+        int min = 255, max = 0;
+        for (int y = 82; y < 150; y += 4)
+            for (int x = 1300; x < 1640; x += 6) { int v = g[y * ancho + x]; min = Math.min(min, v); max = Math.max(max, v); }
+        return max - min < 8;
+    }
+
     /** Primero de arriba para abajo que llegue al mínimo, en una columna de texto. */
     int[] primero(Vista m, int x1, int x2, int y1, int y2, double minimo) {
         for (int y = y1; y <= y2; y++)

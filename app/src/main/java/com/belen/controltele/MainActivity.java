@@ -48,6 +48,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     @Override protected void onResume() {
         super.onResume();
         reloj.removeCallbacksAndMessages(null);
+        SigueConectado.terminar(this);
         visible = true; fallos = 0; apagadaPorMi = false;
         if (tele == null) conectar();
         reloj.post(latido);
@@ -59,11 +60,14 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         visible = false;
         reloj.removeCallbacksAndMessages(null);
         raton(false);
-        // Con el celu guardado no tiene sentido ocupar al aparato
-        reloj.postDelayed(() -> { if (tele != null) tele.cerrar(); tele = null; }, 120000);
+        // Sigue conectada media hora aunque se use otra app; después suelta al aparato
+        if (tele != null && !isFinishing()) SigueConectado.empezar(this);
+        reloj.postDelayed(() -> { if (tele != null) tele.cerrar(); tele = null; SigueConectado.terminar(this); }, 30 * 60000);
     }
 
     @Override protected void onDestroy() {
+        reloj.removeCallbacksAndMessages(null);
+        SigueConectado.terminar(this);
         actualizador.soltar();
         if (tele != null) tele.cerrar();
         super.onDestroy();
@@ -168,6 +172,8 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         }
         if (!hayTele()) return;
         switch (boton) {
+            case "anterior": tele.tecla(88); break;
+            case "siguiente": tele.tecla(87); break;
             case "inicio": tele.inicio(); break;
             case "stremio": tele.abrirApp("Stremio", "com.stremio.one"); break;
             case "youtube": tele.abrirApp("YouTube", "com.google.android.youtube.tv", "com.google.android.youtube"); break;

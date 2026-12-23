@@ -194,9 +194,15 @@ public class ControlView extends View {
         tecla(c, media, 473, 567);
         if (esta("retroceder")) lleno(c, circulo(83, 520, 25), 0x22FFFFFF);
         if (esta("adelantar")) lleno(c, circulo(277, 520, 25), 0x22FFFFFF);
-        doble(c, 82, 520, -1); doble(c, 278, 520, 1);
-        texto(c, atrasa, 83, 565, 14, 0xFFDADDE3, Paint.Align.CENTER, media500);
-        texto(c, adelanta, 277, 565, 14, 0xFFDADDE3, Paint.Align.CENTER, media500);
+        if (enSpotify) { cancion(c, 83, 520, -1); cancion(c, 277, 520, 1); }
+        else { doble(c, 82, 520, -1); doble(c, 278, 520, 1); }
+        if (enSpotify) {
+            texto(c, "Mantené: " + (atrasa.isEmpty() ? "atrás" : atrasa), 78, 564, 12, 0xFFDADDE3, Paint.Align.CENTER, media500);
+            texto(c, "Mantené: " + (adelanta.isEmpty() ? "adelante" : adelanta), 282, 564, 12, 0xFFDADDE3, Paint.Align.CENTER, media500);
+        } else {
+            texto(c, atrasa, 83, 565, 14, 0xFFDADDE3, Paint.Align.CENTER, media500);
+            texto(c, adelanta, 277, 565, 14, 0xFFDADDE3, Paint.Align.CENTER, media500);
+        }
         blanca(c, 180, 520, 37, esta("play"));
         trazo(NEGRO, reproduciendo ? 7.5f : 6);
         if (reproduciendo) { c.drawLine(172, 509.5f, 172, 530.5f, p); c.drawLine(188, 509.5f, 188, 530.5f, p); }
@@ -413,6 +419,13 @@ public class ControlView extends View {
         c.drawPath(pathDe("M-4.5 -6L5.5 0L-4.5 6Z"), p); c.restore();
     }
 
+    private void cancion(Canvas c, float x, float y, float lado) {
+        c.save(); c.translate(x, y); c.scale(lado, 1);
+        trazo(BLANCO, 3); c.drawLine(8, -6.5f, 8, 6.5f, p);
+        p.setStyle(Paint.Style.FILL_AND_STROKE);
+        c.drawPath(pathDe("M-7 -6L3 0L-7 6Z"), p); c.restore();
+    }
+
     private void doble(Canvas c, float x, float y, float lado) {
         c.save(); c.translate(x, y); c.scale(lado, 1);
         trazo(BLANCO, 3); p.setStyle(Paint.Style.FILL_AND_STROKE);
@@ -432,6 +445,16 @@ public class ControlView extends View {
             if (apretada == null) return;
             oyente.repetir(apretada.id);
             postDelayed(this, 130);
+        }
+    };
+
+    // En Spotify: un toque cambia de canción, mantener mueve segundos (para los podcasts)
+    private final Runnable segundos = new Runnable() {
+        @Override public void run() {
+            if (apretada == null) return;
+            largoHecho = true; vibrar();
+            oyente.tocar(apretada.id);
+            postDelayed(this, 800);
         }
     };
 
@@ -487,6 +510,7 @@ public class ControlView extends View {
                     case "teclado": case "microfono": case "subtitulos": case "audio": case "especial": break;
                     case "arriba": case "abajo": case "izquierda": case "derecha":
                     case "retroceder": case "adelantar":
+                        if (enSpotify) { postDelayed(segundos, 500); break; }
                         // fallthrough: estas además se repiten al mantener
                         postDelayed(repetidor, 420);
                     default:
@@ -507,6 +531,8 @@ public class ControlView extends View {
                 if (apretada != null && !largoHecho && apretada.contiene(x, y)
                         && java.util.Arrays.asList("teclado", "microfono", "titulo", "subtitulos", "audio", "especial").contains(apretada.id)) {
                     vibrar(); disparar(apretada.id);
+                } else if (enSpotify && !largoHecho && apretada != null && (apretada.id.equals("retroceder") || apretada.id.equals("adelantar"))) {
+                    vibrar(); oyente.tocar(apretada.id.equals("adelantar") ? "siguiente" : "anterior");
                 } else if (apretada != null && apretada.id.equals("apagar") && !largoHecho) {
                     oyente.tocar("apagar_corto");
                 }
@@ -514,7 +540,7 @@ public class ControlView extends View {
             case MotionEvent.ACTION_CANCEL:
                 if (arrastrando) ignorarVolumen = System.currentTimeMillis() + 3000;
                 arrastrando = false; apretada = null; avanceApagado = 0;
-                removeCallbacks(repetidor); removeCallbacks(mantener); removeCallbacks(largoTitulo);
+                removeCallbacks(repetidor); removeCallbacks(mantener); removeCallbacks(largoTitulo); removeCallbacks(segundos);
                 invalidate();
                 return true;
         }

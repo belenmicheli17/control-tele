@@ -175,8 +175,12 @@ class Tele {
 
     void bibliotecaSpotify(android.content.res.AssetManager archivos) {
         encolar(60000, () -> {
-            principal.shell(SPOTIFY + "'spotify:search:a'");
-            String problema = pantalla(archivos).bibliotecaSpotify();
+            Pantalla spotify = pantalla(archivos);
+            String problema = null;
+            if (!spotify.bibliotecaDirecta()) {
+                principal.shell(SPOTIFY + "'spotify:search:a'");
+                problema = spotify.bibliotecaSpotify();
+            }
             oyente.aviso(problema != null ? problema : "Listo");
         });
     }
