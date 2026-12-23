@@ -30,7 +30,8 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     private ControlView control;
     private Actualizador actualizador;
     private Tele tele;
-    private String app = "";
+    private String app = "", cambiandoA;
+    private java.util.List<String> destino = java.util.Collections.emptyList();
     private boolean visible, despierta = true, apagadaPorMi;
     private long prenderHasta;
     private volatile long ocupadaHasta;
@@ -76,7 +77,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     private final Runnable latido = new Runnable() {
         @Override public void run() {
             if (tele != null && tele.trabada()) { tele.cerrar(); fallo(tele, null); }
-            if (++latidos % 2 == 0 && tele != null) tele.consultar();
+            if ((++latidos % 2 == 0 || cambiandoA != null) && tele != null) tele.consultar();
             reloj.postDelayed(this, 2000);
         }
     };
@@ -107,7 +108,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     @Override public void fallo(Tele t, Exception e) {
         runOnUiThread(() -> {
             if (t != tele) return;
-            ocupadaHasta = 0;
+            ocupadaHasta = 0; cambiandoA = null;
             tele = null; fallos++;
             control.raton(false); app = ""; control.app(app);
             if (apagadaPorMi && !prendiendo()) { control.estado("Apagada", GRIS); return; }
@@ -131,7 +132,9 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
             control.saltos(p.getInt("atras:" + e.app, 0), p.getInt("adelante:" + e.app, 0));
             control.volumen(e.volumen, e.maximo);
             control.reproduciendo(Boolean.TRUE.equals(e.reproduciendo));
+            if (cambiandoA != null && destino.contains(e.app)) { cambiandoA = null; ocupadaHasta = 0; }
             if (System.currentTimeMillis() < ocupadaHasta) return;
+            cambiandoA = null;
             if (!e.despierta) control.estado("Apagada", GRIS);
             else control.estado(e.app.startsWith("com.stremio") ? "En Stremio" : e.app.contains("youtube") ? "En YouTube"
                     : e.app.startsWith("com.spotify") ? "En Spotify" : "Conectado", VERDE);
@@ -175,11 +178,21 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
             case "anterior": tele.tecla(88); break;
             case "siguiente": tele.tecla(87); break;
             case "inicio": tele.inicio(); break;
-            case "stremio": tele.abrirApp("Stremio", "com.stremio.one"); break;
-            case "youtube": tele.abrirApp("YouTube", "com.google.android.youtube.tv", "com.google.android.youtube"); break;
-            case "spotify": tele.abrirApp("Spotify", "com.spotify.tv.android", "com.spotify.music"); break;
+            case "stremio": cambiar("Stremio", "com.stremio.one"); break;
+            case "youtube": cambiar("YouTube", "com.google.android.youtube.tv", "com.google.android.youtube"); break;
+            case "spotify": cambiar("Spotify", "com.spotify.tv.android", "com.spotify.music"); break;
             default: tele.tecla(TECLAS.get(boton));
         }
+    }
+
+    /** Avisa que está cambiando y no repite el pedido si se toca de nuevo mientras tanto. */
+    private void cambiar(String nombre, String... paquetes) {
+        if (nombre.equals(cambiandoA) && System.currentTimeMillis() < ocupadaHasta) return;
+        cambiandoA = nombre; destino = java.util.Arrays.asList(paquetes);
+        ocupadaHasta = System.currentTimeMillis() + 15000;
+        control.estado("Cambiando a " + nombre + "…", AMARILLO);
+        tele.abrirApp(nombre, paquetes);
+        for (int ms : new int[]{1000, 3000}) reloj.postDelayed(() -> { if (tele != null) tele.consultar(); }, ms);
     }
 
     @Override public void repetir(String boton) {
