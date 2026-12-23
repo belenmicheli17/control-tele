@@ -1,7 +1,7 @@
 name: Armar la app
 on:
   push:
-    branches: [main]
+    branches: [main, prueba]
   workflow_dispatch:
 permissions:
   contents: write
@@ -25,10 +25,15 @@ jobs:
       - name: Crear la firma si no existe
         run: |
           test -f ~/firma.keystore || keytool -genkeypair -keystore ~/firma.keystore -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug" -keyalg RSA -keysize 2048 -validity 10000
-      - run: gradle assembleDebug --no-daemon
+      - run: gradle testDebugUnitTest assembleDebug --no-daemon
         env:
           FIRMA: /home/runner/firma.keystore
+          VERSION_APP: ${{ github.run_number }}
+      - name: Captura del diseño
+        if: github.ref == 'refs/heads/prueba'
+        run: echo "CAPTURA_INICIO"; base64 -w 4000 app/build/captura.png; echo "CAPTURA_FIN"
       - name: Publicar el archivo
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

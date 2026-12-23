@@ -1,0 +1,216 @@
+package com.belen.controltele;
+
+import java.io.File;
+import java.io.IOException;
+import java.text.Normalizer;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import dadb.AdbKeyPair;
+import dadb.AdbStream;
+import dadb.Dadb;
+
+/**
+ * Una conexión con la tele por ADB sobre WiFi. Si se traba, se descarta entera
+ * con cerrar() y se crea otra: no se intenta repararla.
+ */
+class Tele {
+    interface Oyente {
+        void conectada(Tele t);
+        void fallo(Tele t, Exception e);
+        void novedades(Tele t, Estado e);
+        void aviso(String texto);
+    }
+
+    interface Tarea { void hacer() throws Exception; }
+
+    private final String ip;
+    private final File carpeta;
+    private final Oyente oyente;
+    private final ExecutorService cola = Executors.newSingleThreadExecutor();
+    private final ExecutorService sondeo = Executors.newSingleThreadExecutor();
+    private final AtomicInteger pendientes = new AtomicInteger();
+
+    private volatile Dadb principal, secundaria;
+    private volatile AdbStream proceso, canal;
+    private volatile boolean cerrada, lista, sondeando, moviendoVolumen;
+    private volatile long venceCola, venceSondeo;
+    private volatile int volumen = -1, objetivo;
+
+    Tele(String ip, File carpeta, Oyente oyente) {
+        this.ip = ip;
+        this.carpeta = carpeta;
+        this.oyente = oyente;
+    }
+
+    boolean lista() { return lista && !cerrada; }
+
+    boolean trabada() {
+        long ahora = System.currentTimeMillis();
+        return !cerrada && ((venceCola > 0 && ahora > venceCola) || (venceSondeo > 0 && ahora > venceSondeo));
+    }
+
+    void conectar() {
+        // El primer tiempo es largo: la tele puede estar mostrando el permiso.
+        encolar(25000, () -> {
+            principal = Dadb.create(ip, 5555, clave(carpeta), 4000, 0);
+            principal.shell("echo listo");
+            venceCola = System.currentTimeMillis() + 20000;
+            abrirCanal();
+            lista = true;
+            oyente.conectada(this);
+        });
+    }
+
+    void tecla(int codigo) { encolar(9000, () -> apretar(codigo)); }
+
+    /** Para mantener apretado: si la tele viene atrasada, no acumula toques. */
+    void repetir(int codigo) { if (pendientes.get() < 2) tecla(codigo); }
+
+    void abrirApp(String nombre, String... paquetes) {
+        encolar(15000, () -> {
+            for (String p : paquetes)
+                for (String c : new String[]{"LEANBACK_LAUNCHER", "LAUNCHER"}) {
+                    String r = principal.shell("cmd package resolve-activity --brief -a android.intent.action.MAIN"
+                            + " -c android.intent.category." + c + " -p " + p + " | tail -n 1").getAllOutput().trim();
+                    if (r.startsWith(p + "/")) {
+                        principal.shell("am start -n '" + r + "'");
+                        return;
+                    }
+                }
+            oyente.aviso(nombre + " no está instalado en la tele");
+        });
+    }
+
+    void escribir(String texto) {
+        // "input text" no acepta acentos ni ñ: se mandan sin tilde.
+        String limpio = limpiar(texto);
+        if (limpio.isEmpty()) return;
+        encolar(20000, () -> principal.shell("input text '" + limpio.replace("'", "'\\''").replace(" ", "%s") + "'"));
+    }
+
+    static String limpiar(String t) {
+        return Normalizer.normalize(t, Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
+                .replaceAll("[^\\x20-\\x7E]", "").trim();
+    }
+
+    void borrarTexto() {
+        encolar(15000, () -> { for (int i = 0; i < 40; i++) apretar(67); });
+    }
+
+    void apagar() { encolar(6000, () -> apretar(223)); }
+
+    void prender() {
+        encolar(15000, () -> principal.shell("input keyevent 224; cmd hdmi_control onetouchplay"));
+    }
+
+    /** Lleva el volumen al nivel pedido de a un paso; si el pedido cambia en el camino, lo sigue. */
+    void volumen(int nuevo) {
+        objetivo = nuevo;
+        if (moviendoVolumen || volumen < 0) return;
+        moviendoVolumen = true;
+        encolar(20000, () -> {
+            try {
+                for (int vuelta = 0; vuelta < 3; vuelta++) {
+                    while (volumen != objetivo) {
+                        boolean sube = objetivo > volumen;
+                        apretar(sube ? 24 : 25);
+                        volumen += sube ? 1 : -1;
+                    }
+                    Thread.sleep(200);
+                    Estado real = Estado.leer(principal.shell(Estado.CONSULTA).getAllOutput());
+                    if (real.volumen < 0 || real.volumen == objetivo) break;
+                    volumen = real.volumen;
+                }
+            } finally {
+                moviendoVolumen = false;
+            }
+        });
+    }
+
+    void consultar() {
+        if (!lista() || sondeando || moviendoVolumen) return;
+        sondeando = true;
+        venceSondeo = System.currentTimeMillis() + 12000;
+        sondeo.execute(() -> {
+            try {
+                if (secundaria == null) secundaria = Dadb.create(ip, 5555, clave(carpeta), 4000, 0);
+                Estado e = Estado.leer(secundaria.shell(Estado.CONSULTA).getAllOutput());
+                if (!moviendoVolumen) volumen = e.volumen;
+                if (!cerrada) oyente.novedades(this, e);
+            } catch (Exception e) {
+                fallar(e);
+            } finally {
+                venceSondeo = 0;
+                sondeando = false;
+            }
+        });
+    }
+
+    void cerrar() {
+        cerrada = true;
+        cola.shutdownNow();
+        sondeo.shutdownNow();
+        // Cerrar puede tardar si la red se cortó: nunca en la pantalla.
+        new Thread(() -> {
+            for (AutoCloseable c : new AutoCloseable[]{canal, proceso, principal, secundaria})
+                try { if (c != null) c.close(); } catch (Exception ignorada) { }
+        }).start();
+    }
+
+    private void encolar(long limite, Tarea t) {
+        if (cerrada) return;
+        pendientes.incrementAndGet();
+        try {
+            cola.execute(() -> {
+                venceCola = System.currentTimeMillis() + limite;
+                try {
+                    if (!cerrada) t.hacer();
+                } catch (Exception e) {
+                    fallar(e);
+                } finally {
+                    venceCola = 0;
+                    pendientes.decrementAndGet();
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException yaCerrada) {
+            pendientes.decrementAndGet();
+        }
+    }
+
+    private void fallar(Exception e) {
+        if (cerrada) return;
+        cerrar();
+        oyente.fallo(this, e);
+    }
+
+    // "input keyevent" arranca un programa en cada toque (tarda segundos).
+    // "monkey --port" queda abierto en la tele y recibe las teclas al instante.
+    private void abrirCanal() throws Exception {
+        for (int i = 0; i < 20; i++) {
+            try {
+                canal = principal.open("tcp:1080");
+                return;
+            } catch (IOException todaviaNo) {
+                if (i == 0) proceso = principal.open("shell:monkey --port 1080");
+                Thread.sleep(500);
+            }
+        }
+    }
+
+    private void apretar(int codigo) throws Exception {
+        if (canal != null) {
+            canal.getSink().writeUtf8("press " + codigo + "\n").flush();
+            if (canal.getSource().readUtf8LineStrict().startsWith("OK")) return;
+        }
+        principal.shell("input keyevent " + codigo);
+    }
+
+    // La clave se crea una sola vez, así la tele recuerda este celu.
+    private static synchronized AdbKeyPair clave(File carpeta) {
+        File privada = new File(carpeta, "adbkey"), publica = new File(carpeta, "adbkey.pub");
+        if (!privada.exists() || !publica.exists()) AdbKeyPair.generate(privada, publica);
+        return AdbKeyPair.read(privada, publica);
+    }
+}

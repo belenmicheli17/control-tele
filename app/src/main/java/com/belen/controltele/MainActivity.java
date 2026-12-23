@@ -1,200 +1,232 @@
 package com.belen.controltele;
 
 import android.app.Activity;
-import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.os.Bundle;
-import android.view.Gravity;
-import android.view.HapticFeedbackConstants;
-import android.view.View;
-import android.widget.Button;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.speech.RecognizerIntent;
+import android.text.InputType;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.TextView;
+import android.widget.FrameLayout;
+import android.widget.Toast;
 
-import java.io.File;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.ArrayList;
+import java.util.Map;
 
-import dadb.AdbKeyPair;
-import dadb.AdbStream;
-import dadb.Dadb;
+public class MainActivity extends Activity implements ControlView.Oyente, Tele.Oyente {
+    private static final int DICTADO = 7;
+    private static final int VERDE = 0xFF3DDC84, AMARILLO = 0xFFFFC04D, ROJO = 0xFFFF6B6B, GRIS = 0xFF8D929D;
+    private static final Map<String, Integer> TECLAS = Map.of("arriba", 19, "abajo", 20, "izquierda", 21, "derecha", 22,
+            "ok", 23, "atras", 4, "inicio", 3, "play", 85, "retroceder", 89, "adelantar", 90);
 
-/** Control de prueba: izquierda, OK y derecha, por ADB sobre WiFi. */
-public class MainActivity extends Activity {
-    // Un solo hilo: los botones llegan a la tele en el orden en que se apretaron.
-    private final ExecutorService red = Executors.newSingleThreadExecutor();
-    private Dadb tele;
-    private String ipConectada;
-    private AdbStream canal;
-    private AdbStream proceso;
-    private EditText ip;
-    private TextView estado;
+    private final Handler reloj = new Handler(Looper.getMainLooper());
+    private ControlView control;
+    private Actualizador actualizador;
+    private Tele tele;
+    private boolean visible, despierta = true, apagadaPorMi;
+    private long prenderHasta;
+    private int fallos;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-
-        LinearLayout pantalla = new LinearLayout(this);
-        pantalla.setOrientation(LinearLayout.VERTICAL);
-        pantalla.setGravity(Gravity.CENTER);
-        pantalla.setBackgroundColor(Color.parseColor("#15171C"));
-        pantalla.setPadding(dp(24), dp(24), dp(24), dp(24));
-
-        ip = new EditText(this);
-        ip.setText(getPreferences(MODE_PRIVATE).getString("ip", "192.168.1.254"));
-        ip.setTextColor(Color.WHITE);
-        ip.setGravity(Gravity.CENTER);
-        ip.setSingleLine(true);
-        pantalla.addView(ip);
-
-        estado = new TextView(this);
-        estado.setText("Apretá un botón para conectar");
-        estado.setTextColor(Color.LTGRAY);
-        estado.setGravity(Gravity.CENTER);
-        estado.setPadding(0, dp(12), 0, dp(48));
-        pantalla.addView(estado);
-
-        LinearLayout fila = new LinearLayout(this);
-        fila.setGravity(Gravity.CENTER);
-        fila.addView(boton("◀", 21));   // izquierda
-        fila.addView(boton("OK", 23));
-        fila.addView(boton("▶", 22));   // derecha
-        pantalla.addView(fila);
-
-        setContentView(pantalla);
-
-        // Conecta al abrir, para que el primer toque ya sea rápido.
-        final String destino = ip.getText().toString().trim();
-        red.execute(() -> {
-            try {
-                conectar(destino);
-                mostrar("Conectado");
-            } catch (Exception e) {
-                cerrar();
-                mostrar("No se pudo: " + e.getMessage());
-            }
-        });
+        control = new ControlView(this);
+        control.setOyente(this);
+        setContentView(control);
+        actualizador = new Actualizador(this);
     }
 
-    private Button boton(String texto, final int tecla) {
-        Button boton = new Button(this);
-        boton.setText(texto);
-        boton.setTextSize(24);
-        boton.setTextColor(Color.WHITE);
-        GradientDrawable fondo = new GradientDrawable();
-        fondo.setShape(GradientDrawable.OVAL);
-        fondo.setColor(Color.parseColor(tecla == 23 ? "#4C6EF5" : "#2A2E37"));
-        boton.setBackground(fondo);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(92), dp(92));
-        p.setMargins(dp(8), 0, dp(8), 0);
-        boton.setLayoutParams(p);
-        boton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-                enviar(tecla);
-            }
-        });
-        return boton;
+    @Override protected void onResume() {
+        super.onResume();
+        visible = true; fallos = 0; apagadaPorMi = false;
+        if (tele == null) conectar();
+        reloj.post(latido);
+        actualizador.buscar();
     }
 
-    private void enviar(final int tecla) {
-        final String destino = ip.getText().toString().trim();
-        getPreferences(MODE_PRIVATE).edit().putString("ip", destino).apply();
-        red.execute(() -> {
-            try {
-                conectar(destino);
-                try {
-                    apretar(tecla);
-                } catch (Exception cortado) {
-                    // La tele se reinició o se cortó el WiFi: un reintento desde cero.
-                    cerrar();
-                    conectar(destino);
-                    apretar(tecla);
-                }
-                mostrar(canal != null ? "Conectado" : "Conectado (modo lento)");
-            } catch (Exception e) {
-                cerrar();
-                mostrar("No se pudo: " + e.getMessage());
-            }
-        });
+    @Override protected void onPause() {
+        super.onPause();
+        visible = false;
+        reloj.removeCallbacksAndMessages(null);
     }
 
-    private void conectar(String destino) throws Exception {
-        if (tele != null && destino.equals(ipConectada)) return;
-        cerrar();
-        mostrar("Conectando… si la tele pide permiso, aceptalo");
-        tele = Dadb.create(destino, 5555, clave());
-        ipConectada = destino;
-        abrirCanalRapido();
-    }
-
-    // "input keyevent" arranca un programa en cada toque (tarda segundos).
-    // "monkey --port" queda abierto en la tele y recibe las teclas al instante.
-    private void abrirCanalRapido() throws Exception {
-        mostrar("Preparando el control…");
-        tele.shell("echo listo"); // asegura que la conexión y el permiso estén OK
-        for (int intento = 0; intento < 20; intento++) {
-            try {
-                canal = tele.open("tcp:1080");
-                return;
-            } catch (Exception todaviaNo) {
-                if (intento == 0) proceso = tele.open("shell:monkey --port 1080");
-                Thread.sleep(500);
-            }
-        }
-        canal = null; // no arrancó: se usa el modo lento
-    }
-
-    private void apretar(int tecla) throws Exception {
-        if (canal == null) {
-            tele.shell("input keyevent " + tecla);
-            return;
-        }
-        canal.getSink().writeUtf8("press " + tecla + "\n").flush();
-        String respuesta = canal.getSource().readUtf8LineStrict();
-        if (!respuesta.startsWith("OK")) tele.shell("input keyevent " + tecla);
-    }
-
-    // La clave se crea una sola vez, así la tele recuerda este celu.
-    private AdbKeyPair clave() throws Exception {
-        File privada = new File(getFilesDir(), "adbkey");
-        File publica = new File(getFilesDir(), "adbkey.pub");
-        if (!privada.exists() || !publica.exists()) AdbKeyPair.generate(privada, publica);
-        return AdbKeyPair.read(privada, publica);
-    }
-
-    private void cerrar() {
-        try {
-            if (canal != null) canal.close();
-        } catch (Exception ignorada) {
-        }
-        try {
-            if (proceso != null) proceso.close();
-        } catch (Exception ignorada) {
-        }
-        canal = null;
-        proceso = null;
-        try {
-            if (tele != null) tele.close();
-        } catch (Exception ignorada) {
-        }
-        tele = null;
-    }
-
-    private void mostrar(final String texto) {
-        runOnUiThread(() -> estado.setText(texto));
-    }
-
-    private int dp(int valor) {
-        return Math.round(valor * getResources().getDisplayMetrics().density);
-    }
-
-    @Override
-    protected void onDestroy() {
-        red.execute(this::cerrar);
-        red.shutdown();
+    @Override protected void onDestroy() {
+        actualizador.soltar();
+        if (tele != null) tele.cerrar();
         super.onDestroy();
+    }
+
+    private final Runnable latido = new Runnable() {
+        @Override public void run() {
+            if (tele != null && tele.trabada()) { tele.cerrar(); fallo(tele, null); }
+            if (tele != null) tele.consultar();
+            reloj.postDelayed(this, 2000);
+        }
+    };
+
+    private String ip() { return getPreferences(MODE_PRIVATE).getString("ip", "192.168.1.254"); }
+
+    private void conectar() {
+        if (tele != null) tele.cerrar();
+        control.estado(prendiendo() ? "Prendiendo…" : "Conectando…", AMARILLO);
+        tele = new Tele(ip(), getFilesDir(), this);
+        tele.conectar();
+    }
+
+    private boolean prendiendo() { return System.currentTimeMillis() < prenderHasta; }
+
+    // ---------- lo que cuenta la tele (llega desde otros hilos) ----------
+
+    @Override public void conectada(Tele t) {
+        runOnUiThread(() -> {
+            if (t != tele) return;
+            fallos = 0; despierta = true; apagadaPorMi = false;
+            control.estado("Conectado", VERDE);
+            if (prendiendo()) { prenderHasta = 0; t.prender(); }
+            t.consultar();
+        });
+    }
+
+    @Override public void fallo(Tele t, Exception e) {
+        runOnUiThread(() -> {
+            if (t != tele) return;
+            tele = null; fallos++;
+            if (apagadaPorMi && !prendiendo()) { control.estado("Apagada", GRIS); return; }
+            if (visible && (prendiendo() || fallos < 3)) {
+                control.estado(prendiendo() ? "Prendiendo…" : "Reconectando…", AMARILLO);
+                reloj.postDelayed(() -> { if (tele == null && visible) conectar(); }, 1000);
+            } else {
+                prenderHasta = 0;
+                control.estado("Sin conexión · tocá acá", ROJO);
+            }
+        });
+    }
+
+    @Override public void novedades(Tele t, Estado e) {
+        runOnUiThread(() -> {
+            if (t != tele) return;
+            despierta = e.despierta;
+            control.volumen(e.volumen, e.maximo);
+            control.reproduciendo(Boolean.TRUE.equals(e.reproduciendo));
+            if (!e.despierta) control.estado("Apagada", GRIS);
+            else control.estado(e.app.startsWith("com.stremio") ? "En Stremio" : e.app.contains("youtube") ? "En YouTube"
+                    : e.app.startsWith("com.spotify") ? "En Spotify" : "Conectado", VERDE);
+        });
+    }
+
+    @Override public void aviso(String texto) { runOnUiThread(() -> Toast.makeText(this, texto, Toast.LENGTH_SHORT).show()); }
+
+    // ---------- lo que toca Belén ----------
+
+    @Override public void tocar(String boton) {
+        switch (boton) {
+            case "apagar": vibrarCortito(); encendido(); return;
+            case "apagar_corto":
+                aviso(tele != null && tele.lista() && despierta ? "Mantenelo apretado para apagar todo" : "Mantenelo apretado para prender");
+                return;
+            case "ip": pedirIp(); return;
+            case "titulo": if (tele == null) { fallos = 0; apagadaPorMi = false; conectar(); } return;
+            case "teclado": if (hayTele()) pedirTexto(); return;
+            case "microfono": if (hayTele()) dictar(); return;
+        }
+        if (!hayTele()) return;
+        switch (boton) {
+            case "stremio": tele.abrirApp("Stremio", "com.stremio.one"); break;
+            case "youtube": tele.abrirApp("YouTube", "com.google.android.youtube.tv", "com.google.android.youtube"); break;
+            case "spotify": tele.abrirApp("Spotify", "com.spotify.tv.android", "com.spotify.music"); break;
+            default: tele.tecla(TECLAS.get(boton));
+        }
+    }
+
+    @Override public void repetir(String boton) {
+        if (tele != null && tele.lista()) tele.repetir(TECLAS.get(boton));
+    }
+
+    @Override public void volumen(int nivel) { if (tele != null && tele.lista()) tele.volumen(nivel); }
+
+    private boolean hayTele() {
+        if (tele != null) return true;      // si está conectando, queda en la cola
+        fallos = 0; apagadaPorMi = false; conectar();
+        return true;
+    }
+
+    private void encendido() {
+        if (tele != null && tele.lista() && despierta) {
+            apagadaPorMi = true; despierta = false;
+            tele.apagar();
+            control.estado("Apagada", GRIS);
+        } else {
+            prenderHasta = System.currentTimeMillis() + 40000;
+            if (tele != null && tele.lista()) { prenderHasta = 0; tele.prender(); control.estado("Prendiendo…", AMARILLO); }
+            else conectar();
+        }
+    }
+
+    private void vibrarCortito() {
+        Vibrator v = getSystemService(Vibrator.class);
+        if (v != null && v.hasVibrator()) v.vibrate(VibrationEffect.createOneShot(35, VibrationEffect.DEFAULT_AMPLITUDE));
+    }
+
+    private void pedirTexto() {
+        EditText campo = new EditText(this);
+        campo.setHint("Lo que querés buscar");
+        campo.setSingleLine(true);
+        campo.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        AlertDialog d = dialogo("Escribir en la tele", campo)
+                .setPositiveButton("Enviar", (x, w) -> { if (tele != null) tele.escribir(campo.getText().toString()); })
+                .setNeutralButton("Borrar lo de la tele", (x, w) -> { if (tele != null) tele.borrarTexto(); })
+                .create();
+        campo.setOnEditorActionListener((v, accion, ev) -> { d.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); return true; });
+        mostrar(d, campo);
+    }
+
+    private void pedirIp() {
+        EditText campo = new EditText(this);
+        campo.setText(ip());
+        campo.setSingleLine(true);
+        campo.setInputType(InputType.TYPE_CLASS_PHONE);
+        mostrar(dialogo("Dirección IP de la tele", campo).setPositiveButton("Guardar", (x, w) -> {
+            getPreferences(MODE_PRIVATE).edit().putString("ip", campo.getText().toString().trim()).apply();
+            fallos = 0; conectar();
+        }).create(), campo);
+    }
+
+    private AlertDialog.Builder dialogo(String titulo, EditText campo) {
+        FrameLayout marco = new FrameLayout(this);
+        int m = Math.round(20 * getResources().getDisplayMetrics().density);
+        marco.setPadding(m, m / 2, m, 0);
+        marco.addView(campo);
+        return new AlertDialog.Builder(this).setTitle(titulo).setView(marco).setNegativeButton("Cancelar", null);
+    }
+
+    private void mostrar(AlertDialog d, EditText campo) {
+        campo.requestFocus();
+        d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        d.show();
+    }
+
+    private void dictar() {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-AR")
+                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Decí lo que querés buscar");
+        try { startActivityForResult(i, DICTADO); }
+        catch (ActivityNotFoundException e) { aviso("Este celu no tiene dictado por voz"); }
+    }
+
+    @Override protected void onActivityResult(int pedido, int resultado, Intent datos) {
+        super.onActivityResult(pedido, resultado, datos);
+        if (pedido != DICTADO || resultado != RESULT_OK || datos == null) return;
+        ArrayList<String> r = datos.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        if (r == null || r.isEmpty()) return;
+        if (tele == null) conectar();
+        tele.escribir(r.get(0));
     }
 }

@@ -1,5 +1,7 @@
 plugins { id 'com.android.application' }
 
+def numero = (System.getenv('VERSION_APP') ?: '1').toInteger()
+
 android {
     namespace 'com.belen.controltele'
     compileSdk 35
@@ -7,8 +9,8 @@ android {
         applicationId 'com.belen.controltele'
         minSdk 26
         targetSdk 34
-        versionCode 1
-        versionName '0.1'
+        versionCode numero
+        versionName "1.$numero"
     }
     signingConfigs {
         debug {
@@ -20,9 +22,13 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+    testOptions { unitTests { includeAndroidResources = true } }
 }
 
 dependencies {
     implementation 'dev.mobile:dadb:1.2.10'
     implementation 'com.squareup.okio:okio:2.10.0'
+    implementation 'androidx.core:core:1.13.1'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
 }

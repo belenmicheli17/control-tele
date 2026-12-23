@@ -1,0 +1,359 @@
+package com.belen.controltele;
+
+import android.content.Context;
+import android.graphics.*;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.View;
+
+import androidx.core.graphics.PathParser;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Todo el control, dibujado en una grilla de 360 x ALTO que se escala a la pantalla. */
+public class ControlView extends View {
+    public interface Oyente {
+        void tocar(String boton);
+        void repetir(String boton);
+        void volumen(int nivel);
+    }
+
+    static final float ANCHO = 360, ALTO = 676;
+    private static final int BLANCO = 0xFFFFFFFF, NEGRO = 0xFF15161A;
+    private static final float TRAZO = 2.4f;
+    private static final float VX = 284, VY = 158, VAN = 52, VAL = 294;
+
+    private static class Zona {
+        final String id; final Path forma; final Region region = new Region();
+        Zona(String id, Path forma) {
+            this.id = id; this.forma = forma;
+            // x10 para que el toque tenga precisión fina
+            Path p = new Path(forma); Matrix m = new Matrix(); m.setScale(10, 10); p.transform(m);
+            region.setPath(p, new Region(0, 0, 3600, 7600));
+        }
+        boolean contiene(float x, float y) { return region.contains((int) (x * 10), (int) (y * 10)); }
+    }
+
+    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final List<Zona> zonas = new ArrayList<>();
+    private final Path cruz, media;
+    private final Typeface media500 = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    private Oyente oyente;
+
+    private String titulo = "Mi tele", detalle = "Conectando…";
+    private int punto = 0xFFFFC04D;
+    private boolean reproduciendo;
+    private int volumen = 0, maximo = 15;
+    private long ignorarPlay, ignorarVolumen;
+
+    private Zona apretada;
+    private boolean arrastrando, largoHecho;
+    private float yInicial, nivelInicial, nivelVivo, avanceApagado;
+    private long bajoEn;
+    private float escala = 1, ox, oy;
+
+    public ControlView(Context c) {
+        super(c);
+        setContentDescription("Control remoto de la tele");
+        cruz = organica(140, 270, 57, 36, 77, 14, true);
+        media = organica(180, 520, 47, 25, 97, 30, false);
+
+        zona("apagar", circulo(313, 48, 27));
+        zona("titulo", rect(20, 18, 220, 60, 10));
+        zona("stremio", rect(24, 88, 104, 48, 0));
+        zona("youtube", rect(128, 88, 104, 48, 0));
+        zona("spotify", rect(232, 88, 104, 48, 0));
+        zona("ok", circulo(140, 270, 42));
+        // Triángulos desde el centro: toda la cruz responde, no solo la flechita
+        zona("arriba", pathDe("M140 270L52 158H228Z"));
+        zona("abajo", pathDe("M140 270L52 382H228Z"));
+        zona("izquierda", pathDe("M140 270L28 182V358Z"));
+        zona("derecha", pathDe("M140 270L252 182V358Z"));
+        zona("atras", rect(28, 402, 106, 50, 25));
+        zona("inicio", rect(146, 402, 106, 50, 25));
+        zona("play", circulo(180, 520, 42));
+        zona("retroceder", circulo(83, 520, 32));
+        zona("adelantar", circulo(277, 520, 32));
+        zona("microfono", circulo(308, 622, 27));
+        zona("teclado", rect(24, 594, 312, 56, 28));
+    }
+
+    void setOyente(Oyente o) { oyente = o; }
+
+    void estado(String detalle, int color) { this.detalle = detalle; punto = color; invalidate(); }
+
+    void reproduciendo(boolean si) {
+        if (System.currentTimeMillis() < ignorarPlay || si == reproduciendo) return;
+        reproduciendo = si; invalidate();
+    }
+
+    void volumen(int v, int max) {
+        if (arrastrando || System.currentTimeMillis() < ignorarVolumen || v < 0 || max < 1) return;
+        volumen = v; maximo = max; invalidate();
+    }
+
+    // ---------- formas ----------
+
+    /**
+     * Un círculo central (radio R) unido a círculos chicos (radio r, a distancia d)
+     * con curvas de radio f que tocan a los dos: por eso la unión se ve continua.
+     */
+    static Path organica(float cx, float cy, float R, float r, float d, float f, boolean cuatro) {
+        double x = ((R + f) * (R + f) - (r + f) * (r + f) + d * d) / (2 * d);
+        double y = Math.sqrt((R + f) * (R + f) - x * x);
+        float grande = (float) Math.toDegrees(Math.atan2(y, x));
+        float chico = (float) Math.toDegrees(Math.atan2(y, d - x));
+        Path t = new Path();
+        int brazos = cuatro ? 4 : 2; float paso = 360f / brazos;
+        for (int i = 0; i < brazos; i++) {
+            float g = i * paso;
+            // curva de entrada, punta redonda, curva de salida y arco central hasta el brazo siguiente
+            arco(t, cx, cy, g, x, -y, f, 180 - grande, -(180 - grande - chico), i == 0);
+            arco(t, cx, cy, g, d, 0, r, -(180 - chico), 2 * (180 - chico), false);
+            arco(t, cx, cy, g, x, y, f, -chico, -(180 - grande - chico), false);
+            arco(t, cx, cy, g, 0, 0, R, grande, paso - 2 * grande, false);
+        }
+        t.close();
+        return t;
+    }
+
+    private static void arco(Path t, float cx, float cy, float giro, double x, double y, float r,
+                             float desde, float barrido, boolean nuevo) {
+        double a = Math.toRadians(giro);
+        float px = (float) (cx + x * Math.cos(a) - y * Math.sin(a));
+        float py = (float) (cy + x * Math.sin(a) + y * Math.cos(a));
+        t.arcTo(new RectF(px - r, py - r, px + r, py + r), desde + giro, barrido, nuevo);
+    }
+
+    private static Path circulo(float x, float y, float r) { Path t = new Path(); t.addCircle(x, y, r, Path.Direction.CW); return t; }
+    private static Path rect(float x, float y, float w, float h, float r) { Path t = new Path(); t.addRoundRect(x, y, x + w, y + h, r, r, Path.Direction.CW); return t; }
+    private static Path pathDe(String d) { return PathParser.createPathFromPathData(d); }
+    private void zona(String id, Path t) { zonas.add(new Zona(id, t)); }
+    private boolean esta(String id) { return apretada != null && apretada.id.equals(id); }
+
+    // ---------- dibujo ----------
+
+    @Override
+    protected void onSizeChanged(int w, int h, int a, int b) {
+        escala = Math.min(w / ANCHO, h / ALTO);
+        ox = (w - ANCHO * escala) / 2; oy = (h - ALTO * escala) / 2;
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        p.reset(); p.setAntiAlias(true);
+        p.setShader(new LinearGradient(0, 0, 0, getHeight(), 0xFF1B1D22, 0xFF0D0E11, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, getWidth(), getHeight(), p);
+        c.translate(ox, oy); c.scale(escala, escala);
+
+        texto(c, titulo, 28, 43, 20, BLANCO, Paint.Align.LEFT, media500);
+        lleno(c, circulo(32, 60, 4), punto);
+        texto(c, detalle, 43, 65, 14, 0xFFDADDE3, Paint.Align.LEFT, Typeface.DEFAULT);
+
+        sombra(c, circulo(313, 48, 23), 0xFFE23B41, 0xFFD2343A, 4, 5);
+        if (esta("apagar")) lleno(c, circulo(313, 48, 23), 0x26FFFFFF);
+        icono(c, 313, 48, 1, "M12 3.5v8M7 6.8a7.5 7.5 0 1 0 10 0", BLANCO);
+        if (avanceApagado > 0) {
+            trazo(BLANCO, 3);
+            c.drawArc(new RectF(285, 20, 341, 76), -90, 360 * avanceApagado, false, p);
+        }
+
+        c.save(); c.clipPath(rect(24, 88, 312, 48, 24));
+        app(c, "stremio", 24, 0xFF7450E6); app(c, "youtube", 128.5f, 0xFFE0313D); app(c, "spotify", 233, 0xFF159A4B);
+        c.restore();
+        texto(c, "Stremio", 77, 117.5f, 16, BLANCO, Paint.Align.CENTER, media500);
+        texto(c, "YouTube", 180, 117.5f, 16, BLANCO, Paint.Align.CENTER, media500);
+        texto(c, "Spotify", 283, 117.5f, 16, BLANCO, Paint.Align.CENTER, media500);
+
+        tecla(c, cruz, 157, 383);
+        luz(c, "arriba", 140, 193); luz(c, "abajo", 140, 347); luz(c, "izquierda", 63, 270); luz(c, "derecha", 217, 270);
+        flecha(c, 140, 186, -90); flecha(c, 140, 354, 90); flecha(c, 56, 270, 180); flecha(c, 224, 270, 0);
+        blanca(c, 140, 270, 41, esta("ok"));
+        texto(c, "OK", 140, 278, 23, NEGRO, Paint.Align.CENTER, Typeface.DEFAULT_BOLD);
+
+        pildora(c, "atras", 28, 402, 106, 50); pildora(c, "inicio", 146, 402, 106, 50);
+        icono(c, 81, 427, 1.05f, "M8.5 5L4 9.5l4.5 4.5M4 9.5h10.5a5 5 0 0 1 0 10H10", BLANCO);
+        icono(c, 199, 427, 1.05f, "M4 11l8-7 8 7v8.5h-5.5V14h-5v5.5H4z", BLANCO);
+
+        barraVolumen(c);
+
+        tecla(c, media, 473, 567);
+        if (esta("retroceder")) lleno(c, circulo(83, 520, 25), 0x22FFFFFF);
+        if (esta("adelantar")) lleno(c, circulo(277, 520, 25), 0x22FFFFFF);
+        doble(c, 82, 520, -1); doble(c, 278, 520, 1);
+        blanca(c, 180, 520, 37, esta("play"));
+        trazo(NEGRO, reproduciendo ? 7.5f : 6);
+        if (reproduciendo) { c.drawLine(172, 509.5f, 172, 530.5f, p); c.drawLine(188, 509.5f, 188, 530.5f, p); }
+        else { p.setStyle(Paint.Style.FILL_AND_STROKE); c.drawPath(pathDe("M174.5 509.5L191.5 520L174.5 530.5Z"), p); }
+
+        pildora(c, "teclado", 24, 594, 312, 56);
+        icono(c, 56, 622, 1.05f, "M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8", BLANCO);
+        texto(c, "Escribir o dictar", 82, 627.5f, 16, BLANCO, Paint.Align.LEFT, media500);
+        blanca(c, 308, 622, 21, esta("microfono"));
+        icono(c, 308, 622, .95f, "M12 3.5a3 3 0 0 1 3 3V11a3 3 0 0 1-6 0V6.5a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21", NEGRO);
+    }
+
+    private void barraVolumen(Canvas c) {
+        Path marco = rect(VX, VY, VAN, VAL, 26);
+        tecla(c, marco, VY, VY + VAL);
+        float nivel = (arrastrando ? nivelVivo : volumen) / (float) maximo;
+        c.save(); c.clipPath(marco);
+        p.reset(); p.setAntiAlias(true);
+        p.setShader(new LinearGradient(0, VY, 0, VY + VAL, BLANCO, 0xFFD9DCE2, Shader.TileMode.CLAMP));
+        c.drawRect(VX, VY + VAL * (1 - nivel), VX + VAN, VY + VAL, p);
+        c.restore();
+        boolean mudo = nivel <= 0.001f;
+        icono(c, 310, 426, 1, mudo ? "M4 9.5h3.5L12 6v12l-4.5-3.5H4zM16 9.5l5 5M21 9.5l-5 5"
+                : "M4 9.5h3.5L12 6v12l-4.5-3.5H4zM15.5 9.5a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10",
+                nivel > .13f ? NEGRO : BLANCO);
+    }
+
+    private void tecla(Canvas c, Path t, float y1, float y2) {
+        sombra(c, t, 0xFF3A3E47, 0xFF262930, 6, 8);
+        trazo(0, 1); p.setColor(BLANCO);
+        p.setShader(new LinearGradient(0, y1, 0, y2, new int[]{0xFF656A76, 0xFF3A3E47, 0xFF22252B}, new float[]{0, .4f, 1}, Shader.TileMode.CLAMP));
+        c.drawPath(t, p);
+    }
+
+    private void sombra(Canvas c, Path t, int arriba, int abajo, float dy, float radio) {
+        RectF b = new RectF(); t.computeBounds(b, true);
+        p.reset(); p.setAntiAlias(true);
+        p.setShadowLayer(radio, 0, dy, 0x80000000);
+        p.setShader(new LinearGradient(0, b.top, 0, b.bottom, arriba, abajo, Shader.TileMode.CLAMP));
+        c.drawPath(t, p);
+    }
+
+    private void blanca(Canvas c, float x, float y, float r, boolean apretado) {
+        sombra(c, circulo(x, y, apretado ? r * .95f : r), apretado ? 0xFFE3E5EA : BLANCO, apretado ? 0xFFC6CAD2 : 0xFFD9DCE2, 4, 6);
+    }
+
+    private void pildora(Canvas c, String id, float x, float y, float w, float h) {
+        Path t = rect(x, y, w, h, h / 2);
+        tecla(c, t, y, y + h);
+        if (esta(id)) lleno(c, t, 0x22FFFFFF);
+    }
+
+    private void app(Canvas c, String id, float x, int color) {
+        lleno(c, rect(x, 88, 103, 48, 0), color);
+        if (esta(id)) lleno(c, rect(x, 88, 103, 48, 0), 0x33FFFFFF);
+    }
+
+    private void luz(Canvas c, String id, float x, float y) { if (esta(id)) lleno(c, circulo(x, y, 36), 0x22FFFFFF); }
+
+    private void lleno(Canvas c, Path t, int color) { p.reset(); p.setAntiAlias(true); p.setColor(color); c.drawPath(t, p); }
+
+    private void trazo(int color, float ancho) {
+        p.reset(); p.setAntiAlias(true); p.setColor(color); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(ancho);
+        p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
+    }
+
+    private void icono(Canvas c, float x, float y, float s, String d, int color) {
+        c.save(); c.translate(x - 12 * s, y - 12 * s); c.scale(s, s);
+        trazo(color, TRAZO / s); c.drawPath(pathDe(d), p); c.restore();
+    }
+
+    private void flecha(Canvas c, float x, float y, float giro) {
+        c.save(); c.translate(x, y); c.rotate(giro);
+        trazo(BLANCO, 4); p.setStyle(Paint.Style.FILL_AND_STROKE);
+        c.drawPath(pathDe("M-4.5 -6L5.5 0L-4.5 6Z"), p); c.restore();
+    }
+
+    private void doble(Canvas c, float x, float y, float lado) {
+        c.save(); c.translate(x, y); c.scale(lado, 1);
+        trazo(BLANCO, 3); p.setStyle(Paint.Style.FILL_AND_STROKE);
+        c.drawPath(pathDe("M1.5 -5.5L9 0L1.5 5.5ZM-8.5 -5.5L-1 0L-8.5 5.5Z"), p); c.restore();
+    }
+
+    private void texto(Canvas c, String t, float x, float y, float tam, int color, Paint.Align al, Typeface f) {
+        p.reset(); p.setAntiAlias(true); p.setSubpixelText(true);
+        p.setColor(color); p.setTextSize(tam); p.setTextAlign(al); p.setTypeface(f);
+        c.drawText(t, x, y, p);
+    }
+
+    // ---------- toque ----------
+
+    private final Runnable repetidor = new Runnable() {
+        @Override public void run() {
+            if (apretada == null) return;
+            oyente.repetir(apretada.id);
+            postDelayed(this, 130);
+        }
+    };
+
+    private final Runnable mantener = new Runnable() {
+        @Override public void run() {
+            if (apretada == null) return;
+            float a = (System.currentTimeMillis() - bajoEn) / 1000f;
+            if (a >= 1) {
+                largoHecho = true; avanceApagado = 0;
+                oyente.tocar("apagar");
+            } else {
+                avanceApagado = a; postOnAnimation(this);
+            }
+            invalidate();
+        }
+    };
+
+    private final Runnable largoTitulo = () -> { largoHecho = true; oyente.tocar("ip"); };
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        float x = (e.getX() - ox) / escala, y = (e.getY() - oy) / escala;
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                if (x >= VX - 10 && y >= VY - 6 && y <= VY + VAL + 6) {
+                    arrastrando = true; yInicial = y; nivelInicial = nivelVivo = volumen;
+                    vibrar(); return true;
+                }
+                apretada = null;
+                for (Zona z : zonas) if (z.contiene(x, y)) { apretada = z; break; }
+                if (apretada == null) return false;
+                bajoEn = System.currentTimeMillis(); largoHecho = false;
+                switch (apretada.id) {
+                    case "apagar": postOnAnimation(mantener); break;
+                    case "titulo": postDelayed(largoTitulo, 700); break;
+                    case "teclado": case "microfono": break;
+                    case "arriba": case "abajo": case "izquierda": case "derecha":
+                    case "retroceder": case "adelantar":
+                        // fallthrough: estas además se repiten al mantener
+                        postDelayed(repetidor, 420);
+                    default:
+                        vibrar(); disparar(apretada.id);
+                }
+                invalidate();
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (arrastrando) {
+                    // Se mueve desde el nivel actual: apoyar el dedo nunca da un salto de volumen
+                    nivelVivo = Math.max(0, Math.min(maximo, nivelInicial + (yInicial - y) / VAL * maximo));
+                    int v = Math.round(nivelVivo);
+                    if (v != volumen) { volumen = v; if (v == 0 || v == maximo) vibrar(); oyente.volumen(v); }
+                    invalidate();
+                }
+                return true;
+            case MotionEvent.ACTION_UP:
+                if (apretada != null && !largoHecho && apretada.contiene(x, y)
+                        && (apretada.id.equals("teclado") || apretada.id.equals("microfono") || apretada.id.equals("titulo"))) {
+                    vibrar(); disparar(apretada.id);
+                } else if (apretada != null && apretada.id.equals("apagar") && !largoHecho) {
+                    oyente.tocar("apagar_corto");
+                }
+                // sigue
+            case MotionEvent.ACTION_CANCEL:
+                if (arrastrando) ignorarVolumen = System.currentTimeMillis() + 3000;
+                arrastrando = false; apretada = null; avanceApagado = 0;
+                removeCallbacks(repetidor); removeCallbacks(mantener); removeCallbacks(largoTitulo);
+                invalidate();
+                return true;
+        }
+        return true;
+    }
+
+    private void disparar(String id) {
+        if (id.equals("play")) { reproduciendo = !reproduciendo; ignorarPlay = System.currentTimeMillis() + 3000; }
+        oyente.tocar(id);
+    }
+
+    private void vibrar() { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); }
+}
