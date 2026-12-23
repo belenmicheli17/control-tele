@@ -10,6 +10,12 @@ android {
         versionCode 1
         versionName '0.1'
     }
+    signingConfigs {
+        debug {
+            // Firma fija (la prepara el armado en GitHub) para actualizar sin desinstalar
+            if (System.getenv('FIRMA')) storeFile file(System.getenv('FIRMA'))
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

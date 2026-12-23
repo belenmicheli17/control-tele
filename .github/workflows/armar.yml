@@ -20,9 +20,14 @@ jobs:
       # Misma firma entre versiones, para actualizar sin desinstalar
       - uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: firma-v1
+          path: ~/firma.keystore
+          key: firma-v2
+      - name: Crear la firma si no existe
+        run: |
+          test -f ~/firma.keystore || keytool -genkeypair -keystore ~/firma.keystore -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug" -keyalg RSA -keysize 2048 -validity 10000
       - run: gradle assembleDebug --no-daemon
+        env:
+          FIRMA: /home/runner/firma.keystore
       - name: Publicar el archivo
         env:
           GH_TOKEN: ${{ github.token }}
