@@ -48,6 +48,13 @@ class Vista {
         return -1;
     }
 
+    /** Cuánto cambió la imagen debajo del menú superior, de 0 a 255 en promedio. */
+    int cambio(Vista otra) {
+        long suma = 0; int n = 0;
+        for (int i = ancho * 170; i < g.length; i += 97) { suma += Math.abs(g[i] - otra.g[i]); n++; }
+        return (int) (suma / n);
+    }
+
     /** Primero de arriba para abajo que llegue al mínimo, en una columna de texto. */
     int[] primero(Vista m, int x1, int x2, int y1, int y2, double minimo) {
         for (int y = y1; y <= y2; y++)

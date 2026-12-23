@@ -79,7 +79,7 @@ public class ControlView extends View {
         zona("atras", rect(28, 402, 68, 50, 25));
         zona("inicio", rect(106, 402, 68, 50, 25));
         zona("raton", rect(184, 402, 68, 50, 25));
-        zona("historial", rect(24, 588, 312, 48, 24));
+        zona("especial", rect(24, 588, 312, 48, 24));
         zona("subtitulos", rect(24, 588, 151, 48, 24));
         zona("audio", rect(185, 588, 151, 48, 24));
         zona("play", circulo(180, 520, 42));
@@ -202,8 +202,12 @@ public class ControlView extends View {
         if (reproduciendo) { c.drawLine(172, 509.5f, 172, 530.5f, p); c.drawLine(188, 509.5f, 188, 530.5f, p); }
         else { p.setStyle(Paint.Style.FILL_AND_STROKE); c.drawPath(pathDe("M174.5 509.5L191.5 520L174.5 530.5Z"), p); }
 
-        if (enYouTube) {
-            pildora(c, "historial", 24, 588, 312, 48);
+        if (enSpotify) {
+            pildora(c, "especial", 24, 588, 312, 48);
+            icono(c, 118, 612, .95f, "M5 4v16M10 4v16M14.5 5l4.5 15", BLANCO);
+            texto(c, "Tu biblioteca", 140, 617.5f, 16, BLANCO, Paint.Align.LEFT, media500);
+        } else if (enYouTube) {
+            pildora(c, "especial", 24, 588, 312, 48);
             icono(c, 134, 612, .95f, "M12 4a8 8 0 1 1-7.4 5M4.500 4.500V9H9M12 8v4.500l3 2", BLANCO);
             texto(c, "Historial", 156, 617.5f, 16, BLANCO, Paint.Align.LEFT, media500);
         } else {
@@ -218,7 +222,7 @@ public class ControlView extends View {
 
         pildora(c, "teclado", 24, 648, 312, 56);
         icono(c, 56, 676, 1.05f, "M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8", BLANCO);
-        texto(c, enYouTube ? "Buscar en YouTube" : "Escribir o dictar", 82, 681.5f, 16, BLANCO, Paint.Align.LEFT, media500);
+        texto(c, enYouTube ? "Buscar en YouTube" : enSpotify ? "Buscar en Spotify" : "Escribir o dictar", 82, 681.5f, 16, BLANCO, Paint.Align.LEFT, media500);
         blanca(c, 308, 676, 21, esta("microfono"));
         icono(c, 308, 676, .95f, "M12 3.5a3 3 0 0 1 3 3V11a3 3 0 0 1-6 0V6.5a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21", NEGRO);
         if (menu != null) menu(c);
@@ -285,7 +289,7 @@ public class ControlView extends View {
     // ---------- pad del mouse ----------
 
     private static final String RATON = "M12 3a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0V9a6 6 0 0 1 6-6zM12 7v3";
-    private boolean raton, enStremio, enYouTube; private int dedos, maxDedos; private float ux, uy, recorrido;
+    private boolean raton, enStremio, enYouTube, enSpotify; private int dedos, maxDedos; private float ux, uy, recorrido;
 
     void raton(boolean si) { raton = si; dedos = 0; enPad = saliendo = false; invalidate(); }
     boolean enRaton() { return raton; }
@@ -296,9 +300,9 @@ public class ControlView extends View {
         if (!x.equals(atrasa) || !y.equals(adelanta)) { atrasa = x; adelanta = y; invalidate(); }
     }
     void app(String nombre) {
-        boolean s = nombre.startsWith("com.stremio"), y = nombre.equals("com.google.android.youtube.tv");
-        if (s == enStremio && y == enYouTube) return;
-        enStremio = s; enYouTube = y; if (!s) menu = null; invalidate();
+        boolean s = nombre.startsWith("com.stremio"), y = nombre.equals("com.google.android.youtube.tv"), p = nombre.equals("com.spotify.tv.android");
+        if (s == enStremio && y == enYouTube && p == enSpotify) return;
+        enStremio = s; enYouTube = y; enSpotify = p; if (!s) menu = null; invalidate();
     }
 
     /** Dos dedos: cada tramo manda una flecha. En la tele es lo único que desplaza en todas las apps. */
@@ -459,13 +463,13 @@ public class ControlView extends View {
                 }
                 apretada = null;
                 if (raton) return false;
-                for (Zona z : zonas) if (z.contiene(x, y) && (enYouTube || !z.id.equals("historial"))) { apretada = z; break; }
+                for (Zona z : zonas) if (z.contiene(x, y) && (enYouTube || enSpotify || !z.id.equals("especial"))) { apretada = z; break; }
                 if (apretada == null) return false;
                 bajoEn = System.currentTimeMillis(); largoHecho = false;
                 switch (apretada.id) {
                     case "apagar": postOnAnimation(mantener); break;
                     case "titulo": postDelayed(largoTitulo, 700); break;
-                    case "teclado": case "microfono": case "subtitulos": case "audio": case "historial": break;
+                    case "teclado": case "microfono": case "subtitulos": case "audio": case "especial": break;
                     case "arriba": case "abajo": case "izquierda": case "derecha":
                     case "retroceder": case "adelantar":
                         // fallthrough: estas además se repiten al mantener
@@ -486,7 +490,7 @@ public class ControlView extends View {
                 return true;
             case MotionEvent.ACTION_UP:
                 if (apretada != null && !largoHecho && apretada.contiene(x, y)
-                        && java.util.Arrays.asList("teclado", "microfono", "titulo", "subtitulos", "audio", "historial").contains(apretada.id)) {
+                        && java.util.Arrays.asList("teclado", "microfono", "titulo", "subtitulos", "audio", "especial").contains(apretada.id)) {
                     vibrar(); disparar(apretada.id);
                 } else if (apretada != null && apretada.id.equals("apagar") && !largoHecho) {
                     oyente.tocar("apagar_corto");
@@ -506,7 +510,7 @@ public class ControlView extends View {
         if (id.equals("play")) { reproduciendo = !reproduciendo; ignorarPlay = System.currentTimeMillis() + 3000; }
         if (enStremio && (id.equals("subtitulos") || id.equals("audio"))) { menu = id; invalidate(); return; }
         if (id.equals("raton")) { oyente.raton(true); return; }
-        oyente.tocar(id);
+        oyente.tocar(id.equals("especial") ? enSpotify ? "biblioteca" : "historial" : id);
     }
 
     private void vibrar() { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); }

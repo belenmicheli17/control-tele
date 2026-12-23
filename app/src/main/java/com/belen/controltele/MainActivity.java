@@ -151,6 +151,12 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
             case "ip": pedirIp(); return;
             case "titulo": if (tele == null) { fallos = 0; apagadaPorMi = false; conectar(); } return;
             case "subtitulos": case "audio": aviso("Funciona con Stremio abierto"); return;
+            case "biblioteca":
+                if (tele == null || !tele.lista()) return;
+                control.estado("Abriendo tu biblioteca…", AMARILLO);
+                ocupadaHasta = System.currentTimeMillis() + 60000;
+                tele.bibliotecaSpotify(getAssets());
+                return;
             case "historial":
                 if (tele == null || !tele.lista()) return;
                 control.estado("Abriendo el historial…", AMARILLO);
@@ -233,9 +239,9 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         campo.setHint("Lo que querés buscar");
         campo.setSingleLine(true);
         campo.setImeOptions(EditorInfo.IME_ACTION_SEND);
-        AlertDialog d = dialogo(enYouTube() ? "Buscar en YouTube" : "Escribir en la tele", campo)
-                .setPositiveButton(enYouTube() ? "Buscar" : "Enviar", (x, w) -> mandarTexto(campo.getText().toString()))
-                .setNeutralButton(enYouTube() ? null : "Borrar lo de la tele", (x, w) -> { if (tele != null) tele.borrarTexto(); })
+        AlertDialog d = dialogo(enYouTube() ? "Buscar en YouTube" : enSpotify() ? "Buscar en Spotify" : "Escribir en la tele", campo)
+                .setPositiveButton(enYouTube() || enSpotify() ? "Buscar" : "Enviar", (x, w) -> mandarTexto(campo.getText().toString()))
+                .setNeutralButton(enYouTube() || enSpotify() ? null : "Borrar lo de la tele", (x, w) -> { if (tele != null) tele.borrarTexto(); })
                 .create();
         campo.setOnEditorActionListener((v, accion, ev) -> { d.getButton(AlertDialog.BUTTON_POSITIVE).performClick(); return true; });
         mostrar(d, campo);
@@ -243,9 +249,11 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
 
     private boolean enYouTube() { return app.equals("com.google.android.youtube.tv"); }
 
+    private boolean enSpotify() { return app.equals("com.spotify.tv.android"); }
+
     private void mandarTexto(String texto) {
         if (tele == null) return;
-        if (enYouTube()) tele.buscarEnYouTube(texto); else tele.escribir(texto);
+        if (enYouTube()) tele.buscarEnYouTube(texto); else if (enSpotify()) tele.buscarEnSpotify(texto); else tele.escribir(texto);
     }
 
     private void pedirIp() {

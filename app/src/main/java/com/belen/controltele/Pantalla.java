@@ -89,6 +89,26 @@ class Pantalla {
         return "No llegué al historial. Si YouTube te pide elegir la cuenta, elegila y probá de nuevo";
     }
 
+    /** Spotify recién puesto en su buscador, donde el menú de arriba está siempre a la vista. */
+    String bibliotecaSpotify() throws Exception {
+        Vista palabra = modelo("sp_biblioteca"), antes = null; int[] p = null;
+        for (int i = 0; i < 12 && p == null; i++) {
+            Thread.sleep(900);
+            antes = mirar();
+            p = antes.buscar(palabra, 900, 80, 1300, 130, 2, .85);
+        }
+        if (p == null) return "No encontré Tu biblioteca. Fijate que Spotify esté abierto";
+        Thread.sleep(1200);     // que terminen de cargar los resultados
+        antes = mirar();
+        tele.tocar(p[0] + palabra.ancho / 2, p[1] + palabra.alto / 2);
+        Thread.sleep(1800);
+        if (mirar().cambio(antes) > 6) return null;
+        // Si no acepta toques: arriba al menú, derecha y OK
+        for (int t : new int[]{19, 22, 23}) { tele.tecla(t); Thread.sleep(400); }
+        Thread.sleep(1500);
+        return mirar().cambio(antes) > 6 ? null : "No pude abrir Tu biblioteca";
+    }
+
     private Vista mirar() throws Exception {
         byte[] b = tele.foto();
         Bitmap m = BitmapFactory.decodeByteArray(b, 0, b.length);

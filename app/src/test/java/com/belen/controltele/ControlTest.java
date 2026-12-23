@@ -62,12 +62,12 @@ public class ControlTest {
         dibujar(v, lienzo, 0);
         tocar(v, 95, 612, s, ox, oy); dibujar(v, lienzo, w);
         tocar(v, 180, 540, s, ox, oy);
-        v.app("com.google.android.youtube.tv"); dibujar(v, lienzo, w); v.app("com.stremio.one");
+        v.app("com.spotify.tv.android"); dibujar(v, lienzo, w); tocar(v, 180, 612, s, ox, oy); v.app("com.stremio.one");
         v.raton(true); dibujar(v, lienzo, w * 2);
         tocar(v, 140, 270, s, ox, oy);
         dosDedos(v, 60, 500, 180, 0, s, ox, oy); dosDedos(v, 60, 500, 0, -90, s, ox, oy);
         tocar(v, 310, 46, s, ox, oy); v.raton(false);
-        assertEquals("[false:ingles, clic, izquierda, izquierda, izquierda, izquierda, izquierda, abajo, abajo, ratonfalse]", l.toString()); l.clear();
+        assertEquals("[false:ingles, biblioteca, clic, izquierda, izquierda, izquierda, izquierda, izquierda, abajo, abajo, ratonfalse]", l.toString()); l.clear();
         new java.io.File("build").mkdirs();
         try (FileOutputStream o = new FileOutputStream("build/captura.png")) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
         v.app("com.google.android.youtube.tv"); tocar(v, 180, 612, s, ox, oy);

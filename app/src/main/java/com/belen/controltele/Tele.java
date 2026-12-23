@@ -146,12 +146,30 @@ class Tele {
     private static final String YOUTUBE = "am start -a android.intent.action.VIEW -p com.google.android.youtube.tv -d ";
 
     static String direccionBusqueda(String texto) {
-        try { return "https://www.youtube.com/results?search_query=" + java.net.URLEncoder.encode(texto.trim(), "UTF-8").replace("+", "%20"); }
-        catch (java.io.UnsupportedEncodingException imposible) { throw new AssertionError(imposible); }
+        return "https://www.youtube.com/results?search_query=" + codificar(texto);
     }
 
     void buscarEnYouTube(String texto) {
         if (!texto.trim().isEmpty()) encolar(15000, () -> principal.shell(YOUTUBE + "'" + direccionBusqueda(texto) + "'"));
+    }
+
+    private static final String SPOTIFY = "am start -a android.intent.action.VIEW -p com.spotify.tv.android -d ";
+
+    private static String codificar(String texto) {
+        try { return java.net.URLEncoder.encode(texto.trim(), "UTF-8").replace("+", "%20"); }
+        catch (java.io.UnsupportedEncodingException imposible) { throw new AssertionError(imposible); }
+    }
+
+    void buscarEnSpotify(String texto) {
+        if (!texto.trim().isEmpty()) encolar(15000, () -> principal.shell(SPOTIFY + "'spotify:search:" + codificar(texto) + "'"));
+    }
+
+    void bibliotecaSpotify(android.content.res.AssetManager archivos) {
+        encolar(60000, () -> {
+            principal.shell(SPOTIFY + "'spotify:search:a'");
+            String problema = pantalla(archivos).bibliotecaSpotify();
+            oyente.aviso(problema != null ? problema : "Listo");
+        });
     }
 
     void historialYouTube(android.content.res.AssetManager archivos) {
