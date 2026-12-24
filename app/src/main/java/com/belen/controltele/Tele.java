@@ -213,7 +213,11 @@ class Tele {
     void apagar() { encolar(6000, () -> apretar(223)); }
 
     void prender() {
-        encolar(15000, () -> principal.shell("input keyevent 224; cmd hdmi_control onetouchplay"));
+        // Queda corriendo en el aparato aunque se corte el WiFi. La tele puede tardar en
+        // reaccionar, por eso se le avisa varias veces. Lo que pasó queda anotado en un archivo.
+        encolar(15000, () -> principal.shell("nohup sh -c 'date; input keyevent 224; for i in 1 2 3; do sleep 3;"
+                + " cmd hdmi_control onetouchplay; done; sleep 2; dumpsys power | grep mWakefulness=; dumpsys hdmi_control; date'"
+                + " </dev/null >/sdcard/encendido.txt 2>&1 &"));
     }
 
     /** Lleva el volumen al nivel pedido de a un paso; si el pedido cambia en el camino, lo sigue. */

@@ -33,7 +33,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     private String app = "", cambiandoA;
     private java.util.List<String> destino = java.util.Collections.emptyList();
     private boolean visible, despierta = true, apagadaPorMi;
-    private long prenderHasta;
+    private long prenderHasta, noApagarHasta;
     private volatile long ocupadaHasta;
     private int fallos, nivelVisto;
 
@@ -100,7 +100,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
             if (t != tele) return;
             fallos = 0; despierta = true; apagadaPorMi = false;
             control.estado("Conectado", VERDE);
-            if (prendiendo()) { prenderHasta = 0; t.prender(); }
+            if (prendiendo()) { prenderHasta = 0; noApagarHasta = System.currentTimeMillis() + 30000; t.prender(); }
             t.consultar(true);
         });
     }
@@ -242,12 +242,15 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     }
 
     private void encendido() {
+        // Un segundo intento mientras está prendiendo la volvería a apagar
+        if (System.currentTimeMillis() < noApagarHasta) { aviso("Está prendiendo, esperá un poquito"); return; }
         if (tele != null && tele.lista() && despierta) {
             apagadaPorMi = true; despierta = false;
             tele.apagar();
             control.estado("Apagada", GRIS);
         } else {
-            prenderHasta = System.currentTimeMillis() + 40000;
+            prenderHasta = System.currentTimeMillis() + 90000;
+            noApagarHasta = System.currentTimeMillis() + 30000;
             if (tele != null && tele.lista()) { prenderHasta = 0; tele.prender(); control.estado("Prendiendo…", AMARILLO); }
             else conectar();
         }
