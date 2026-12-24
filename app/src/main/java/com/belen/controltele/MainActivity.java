@@ -218,6 +218,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         d.titulo = !e.titulo.isEmpty() ? e.titulo : donde != null ? donde : "Mi tele";
         d.detalle = donde != null ? "En la tele · " + donde : "Mi tele conectada";
         d.spotify = "Spotify".equals(donde);
+        if (donde != null) d.color = d.spotify ? 0xFF159A4B : donde.equals("YouTube") ? 0xFFC42833 : 0xFF6A48D8;
         d.volumen = Math.min(nivelVisto, maximoVisto); d.maximo = maximoVisto;
         d.reproduciendo = System.currentTimeMillis() < ignorarPausaHasta ? afuera.reproduciendo : Boolean.TRUE.equals(e.reproduciendo);
         SigueConectado.mostrar(this, afuera = d);
@@ -227,7 +228,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     @Override public void desdeAfuera(String boton, int valor) {
         if (tele == null) { fallos = 0; buscada = false; conectar(); }
         SigueConectado.Datos d = new SigueConectado.Datos();
-        d.titulo = afuera.titulo; d.detalle = afuera.detalle; d.spotify = afuera.spotify;
+        d.titulo = afuera.titulo; d.detalle = afuera.detalle; d.spotify = afuera.spotify; d.color = afuera.color;
         d.reproduciendo = afuera.reproduciendo; d.maximo = maximoVisto;
         switch (boton) {
             case "subir": valor = nivelVisto + 1; break;

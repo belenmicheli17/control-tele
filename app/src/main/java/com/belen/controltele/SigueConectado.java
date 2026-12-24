@@ -26,13 +26,13 @@ public class SigueConectado extends Service {
     static class Datos {
         String titulo = "Mi tele", detalle = "Conectado";
         boolean reproduciendo, spotify;
-        int volumen, maximo = 15;
+        int volumen, maximo = 15, color = 0xFF3A3E47;
 
         @Override public boolean equals(Object o) {
             if (!(o instanceof Datos)) return false;
             Datos d = (Datos) o;
             return titulo.equals(d.titulo) && detalle.equals(d.detalle) && reproduciendo == d.reproduciendo
-                    && spotify == d.spotify && volumen == d.volumen && maximo == d.maximo;
+                    && spotify == d.spotify && volumen == d.volumen && maximo == d.maximo && color == d.color;
         }
         @Override public int hashCode() { return titulo.hashCode(); }
     }
@@ -76,6 +76,7 @@ public class SigueConectado extends Service {
             @Override public void onSkipToPrevious() { mandar("anterior"); }
             @Override public void onRewind() { mandar("retroceder"); }
             @Override public void onFastForward() { mandar("adelantar"); }
+            @Override public void onSeekTo(long ms) { if (mando != null) mando.desdeAfuera("volumen", Math.round(ms / 1000f)); }
             @Override public void onCustomAction(String accion, Bundle extras) { mandar(accion); }
         });
         sesion.setSessionActivity(abrir());
@@ -124,7 +125,10 @@ public class SigueConectado extends Service {
 
         sesion.setMetadata(new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, d.titulo)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, d.detalle).build());
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, d.detalle)
+                // La barra de avance se usa para el volumen: cada "segundo" es un nivel
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, d.maximo * 1000L)
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, fondo(d.color)).build());
         sesion.setPlaybackState(estado(d));
         sesion.setActive(true);
 
@@ -134,18 +138,37 @@ public class SigueConectado extends Service {
         else startForeground(1, n);
     }
 
-    // Android 13 en adelante arma los botones con esto
+    private android.graphics.Bitmap fondo;
+    private int colorFondo;
+
+    /** Un degradé con el color de la app: Android tiñe todo el recuadro con esta imagen. */
+    private android.graphics.Bitmap fondo(int color) {
+        if (fondo != null && colorFondo == color) return fondo;
+        int n = 320;
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new android.graphics.LinearGradient(0, 0, n, n, color,
+                androidx.core.graphics.ColorUtils.blendARGB(color, 0xFF0D0E11, .65f), android.graphics.Shader.TileMode.CLAMP));
+        new android.graphics.Canvas(b).drawRect(0, 0, n, n, p);
+        colorFondo = color;
+        return fondo = b;
+    }
+
+    // Android 13 en adelante arma el recuadro con esto: los dos primeros botones van a los
+    // costados de la barra, y los otros dos a la derecha.
     private static PlaybackState estado(Datos d) {
-        long acciones = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE;
-        PlaybackState.Builder b = new PlaybackState.Builder();
-        if (d.spotify) acciones |= PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS;
+        long acciones = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
+                | PlaybackState.ACTION_SEEK_TO;
+        PlaybackState.Builder b = new PlaybackState.Builder()
+                .addCustomAction("bajar", "Bajar volumen", R.drawable.nota_bajar)
+                .addCustomAction("subir", "Subir volumen", R.drawable.nota_subir);
+        if (d.spotify) b.addCustomAction("anterior", "Anterior", R.drawable.nota_anterior)
+                .addCustomAction("siguiente", "Siguiente", R.drawable.nota_siguiente);
         else b.addCustomAction("retroceder", "Retroceder", R.drawable.nota_atrasar)
                 .addCustomAction("adelantar", "Adelantar", R.drawable.nota_adelantar);
-        return b.addCustomAction("bajar", "Bajar volumen", R.drawable.nota_bajar)
-                .addCustomAction("subir", "Subir volumen", R.drawable.nota_subir)
-                .setActions(acciones)
+        return b.setActions(acciones)
                 .setState(d.reproduciendo ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
-                        PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f).build();
+                        d.volumen * 1000L, 0f).build();     // velocidad 0: la barra no avanza sola
     }
 
     // Y los Android anteriores, con esto
