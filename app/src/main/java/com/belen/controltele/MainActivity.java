@@ -63,7 +63,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         raton(false);
         // Sigue conectada media hora aunque se use otra app; después suelta al aparato
         if (tele != null && !isFinishing()) SigueConectado.empezar(this);
-        reloj.postDelayed(() -> { if (tele != null) tele.cerrar(); tele = null; SigueConectado.terminar(this); }, 30 * 60000);
+        reloj.postDelayed(() -> { if (tele != null) tele.descansar(); tele = null; SigueConectado.terminar(this); }, 30 * 60000);
     }
 
     @Override protected void onDestroy() {

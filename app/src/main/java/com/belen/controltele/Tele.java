@@ -37,7 +37,7 @@ class Tele {
     private final AtomicInteger pendientes = new AtomicInteger();
 
     private volatile Dadb principal, secundaria;
-    private volatile AdbStream proceso, canal;
+    private volatile AdbStream canal;
     private volatile Raton raton;
     private volatile boolean cerrada, lista, sondeando, moviendoVolumen;
     private volatile long venceCola, venceSondeo, proximoSondeo;
@@ -65,9 +65,6 @@ class Tele {
         // El primer tiempo es largo: la tele puede estar mostrando el permiso.
         encolar(25000, () -> {
             principal = Dadb.create(ip, 5555, clave(carpeta), 4000, 0);
-            // Un cierre brusco puede dejar el receptor anterior ocupado con una conexión muerta.
-            // Los corchetes evitan que la orden se encuentre a sí misma.
-            principal.shell("pkill -f 'commands[.]monkey'; pkill -f 'commands[.]hid'; echo listo");
             venceCola = System.currentTimeMillis() + 20000;
             abrirCanal();
             lista = true;
@@ -286,12 +283,17 @@ class Tele {
             if (c != null) new Thread(() -> { try { c.close(); } catch (Exception ignorada) { } }).start();
     }
 
+    /** Cierre por falta de uso: además apaga el receptor, para no ocupar memoria en la tele. */
+    void descansar() {
+        encolar(8000, () -> { try { principal.shell("pkill -f 'commands[.]monkey'"); } finally { cerrar(); } });
+    }
+
     void cerrar() {
         cerrada = true;
         if (raton != null) raton.cerrar();
         cola.shutdownNow();
         sondeo.shutdownNow();
-        cerrarAparte(canal, proceso, principal, secundaria);
+        cerrarAparte(canal, principal, secundaria);
     }
 
     private void encolar(long limite, Tarea t) {
@@ -323,17 +325,38 @@ class Tele {
     // "input keyevent" arranca un programa en cada toque (tarda segundos).
     // "monkey --port" queda abierto en la tele y recibe las teclas al instante.
     private void abrirCanal() throws Exception {
-        proceso = principal.open("shell:monkey --port 1080");
-        for (int i = 0; i < 36; i++) {
-            Thread.sleep(400);
-            try {
-                canal = principal.open("tcp:1080");
-                orden("getvar build.version.sdk");      // si vuelve cualquier respuesta, está escuchando
-                return;
-            } catch (IOException todaviaNo) {
-                canal = null;
-            }
+        // El receptor queda prendido en la tele entre una conexión y otra: si contesta, no hay nada que esperar.
+        if (escucha(2500)) return;
+        // No estaba, o quedó ocupado con una conexión muerta: se arranca de nuevo.
+        // Los corchetes evitan que la orden se encuentre a sí misma.
+        principal.shell("pkill -f 'commands[.]monkey'; nohup monkey --port 1080 </dev/null >/dev/null 2>&1 &");
+        long hasta = System.currentTimeMillis() + 15000;
+        while (System.currentTimeMillis() < hasta) {
+            Thread.sleep(250);
+            if (escucha(4000)) return;
         }
+    }
+
+    /** Abre el canal y comprueba que alguien conteste de verdad, sin esperar más de lo indicado. */
+    private boolean escucha(int limite) {
+        AdbStream c;
+        try { c = principal.open("tcp:1080"); } catch (IOException nadie) { return false; }
+        java.util.concurrent.atomic.AtomicBoolean listo = new java.util.concurrent.atomic.AtomicBoolean();
+        Thread corte = new Thread(() -> {
+            try { Thread.sleep(limite); } catch (InterruptedException contesto) { return; }
+            if (listo.compareAndSet(false, true)) try { c.close(); } catch (Exception ignorada) { }
+        });
+        corte.start();
+        try {
+            c.getSink().writeUtf8("getvar build.version.sdk\n").flush();
+            c.getSource().readUtf8LineStrict();
+            if (listo.compareAndSet(false, true)) { canal = c; return true; }
+        } catch (IOException noContesta) {
+            if (listo.compareAndSet(false, true)) cerrarAparte(c);
+        } finally {
+            corte.interrupt();
+        }
+        return false;
     }
 
     private void apretar(int codigo) throws Exception {
