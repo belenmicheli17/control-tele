@@ -52,6 +52,9 @@ class Tele {
 
     boolean lista() { return lista && !cerrada; }
 
+    /** Si llegó a funcionar alguna vez: distingue un corte de una dirección equivocada. */
+    boolean estuvoLista() { return lista; }
+
     boolean trabada() {
         long ahora = System.currentTimeMillis();
         if (venceSondeo > 0 && ahora > venceSondeo) soltarSondeo();

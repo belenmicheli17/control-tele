@@ -50,7 +50,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         super.onResume();
         reloj.removeCallbacksAndMessages(null);
         SigueConectado.terminar(this);
-        visible = true; fallos = 0; apagadaPorMi = false;
+        visible = true; fallos = 0; buscada = false; apagadaPorMi = false;
         if (tele == null) conectar();
         reloj.post(latido);
         actualizador.buscar();
@@ -98,7 +98,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     @Override public void conectada(Tele t) {
         runOnUiThread(() -> {
             if (t != tele) return;
-            fallos = 0; despierta = true; apagadaPorMi = false;
+            fallos = 0; despierta = true; apagadaPorMi = false; buscada = false;
             control.estado("Conectado", VERDE);
             if (prendiendo()) { prenderHasta = 0; noApagarHasta = System.currentTimeMillis() + 30000; t.prender(); }
             t.consultar(true);
@@ -112,14 +112,40 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
             tele = null; fallos++;
             control.raton(false); app = ""; control.app(app);
             if (apagadaPorMi && !prendiendo()) { control.estado("Apagada", GRIS); return; }
+            if (visible && !buscada && !prendiendo() && (!t.estuvoLista() || fallos >= 3)) { buscarTele(); return; }
             if (visible && (prendiendo() || fallos < 3)) {
                 control.estado(prendiendo() ? "Prendiendo…" : "Reconectando…", AMARILLO);
                 reloj.postDelayed(() -> { if (tele == null && visible) conectar(); }, 1000);
             } else {
                 prenderHasta = 0;
-                control.estado("Sin conexión · tocá acá", ROJO);
+                control.estado(motivo + " · tocá acá", ROJO);
             }
         });
+    }
+
+    private boolean buscada;
+    private String motivo = "Sin conexión";
+
+    private void buscarTele() {
+        buscada = true;
+        control.estado("Buscando la tele…", AMARILLO);
+        String anterior = ip();
+        new Thread(() -> {
+            java.util.List<String> halladas = Buscador.buscar(anterior);
+            runOnUiThread(() -> {
+                if (tele != null || !visible) return;
+                if (halladas.isEmpty()) {
+                    motivo = "No encuentro la tele";
+                    control.estado(motivo + " · tocá acá", ROJO);
+                    return;
+                }
+                motivo = "La tele no contesta";
+                if (!halladas.contains(anterior))
+                    getPreferences(MODE_PRIVATE).edit().putString("ip", halladas.get(0)).apply();
+                fallos = 0;
+                conectar();
+            });
+        }).start();
     }
 
     @Override public void novedades(Tele t, Estado e) {
@@ -157,7 +183,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
                 aviso(tele != null && tele.lista() && despierta ? "Mantenelo apretado para apagar todo" : "Mantenelo apretado para prender");
                 return;
             case "ip": pedirIp(); return;
-            case "titulo": if (tele == null) { fallos = 0; apagadaPorMi = false; conectar(); } return;
+            case "titulo": if (tele == null) { fallos = 0; buscada = false; apagadaPorMi = false; conectar(); } return;
             case "subtitulos": case "audio": aviso("Funciona con Stremio abierto"); return;
             case "biblioteca":
                 if (tele == null || !tele.lista()) return;
@@ -290,7 +316,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         campo.setInputType(InputType.TYPE_CLASS_PHONE);
         mostrar(dialogo("Dirección IP de la tele", campo).setPositiveButton("Guardar", (x, w) -> {
             getPreferences(MODE_PRIVATE).edit().putString("ip", campo.getText().toString().trim()).apply();
-            fallos = 0; conectar();
+            fallos = 0; buscada = true; conectar();
         }).create(), campo);
     }
 
