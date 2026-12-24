@@ -20,7 +20,7 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Map;
 
-public class MainActivity extends Activity implements ControlView.Oyente, Tele.Oyente {
+public class MainActivity extends Activity implements ControlView.Oyente, Tele.Oyente, SigueConectado.Mando {
     private static final int DICTADO = 7;
     private static final int VERDE = 0xFF3DDC84, AMARILLO = 0xFFFFC04D, ROJO = 0xFFFF6B6B, GRIS = 0xFF8D929D;
     private static final Map<String, Integer> TECLAS = Map.of("arriba", 19, "abajo", 20, "izquierda", 21, "derecha", 22,
@@ -35,7 +35,9 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     private boolean visible, despierta = true, apagadaPorMi;
     private long prenderHasta, noApagarHasta;
     private volatile long ocupadaHasta;
-    private int fallos, nivelVisto;
+    private int fallos, nivelVisto, maximoVisto = 15;
+    private SigueConectado.Datos afuera = new SigueConectado.Datos();
+    private long ignorarPausaHasta;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -44,14 +46,20 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         control.setOyente(this);
         setContentView(control);
         actualizador = new Actualizador(this);
+        SigueConectado.mando = this;
+        registerReceiver(pantalla, new android.content.IntentFilter(Intent.ACTION_SCREEN_ON));
     }
+
+    // Al prender la pantalla del celu, que lo que se ve bloqueado esté al día
+    private final android.content.BroadcastReceiver pantalla = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, Intent i) { if (tele != null) tele.consultar(true); }
+    };
 
     @Override protected void onResume() {
         super.onResume();
         reloj.removeCallbacksAndMessages(null);
-        SigueConectado.terminar(this);
         visible = true; fallos = 0; buscada = false; apagadaPorMi = false;
-        if (tele == null) conectar();
+        if (tele == null) conectar(); else if (tele.lista()) SigueConectado.mostrar(this, afuera);
         reloj.post(latido);
         actualizador.buscar();
     }
@@ -59,16 +67,33 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     @Override protected void onPause() {
         super.onPause();
         visible = false;
-        reloj.removeCallbacksAndMessages(null);
         raton(false);
-        // Sigue conectada media hora aunque se use otra app; después suelta al aparato
-        if (tele != null && !isFinishing()) SigueConectado.empezar(this);
-        reloj.postDelayed(() -> { if (tele != null) tele.descansar(); tele = null; SigueConectado.terminar(this); }, 30 * 60000);
+        reloj.removeCallbacks(descanso);
+        reloj.postDelayed(descanso, 30 * 60000);
     }
+
+    /** Sin la app a la vista, suelta al aparato cuando pasa media hora y no hay nada reproduciéndose. */
+    private final Runnable descanso = new Runnable() {
+        @Override public void run() {
+            if (tele != null && afuera.reproduciendo) { reloj.postDelayed(this, 30 * 60000); return; }
+            soltar();
+        }
+    };
+
+    private void soltar() {
+        reloj.removeCallbacksAndMessages(null);
+        if (tele != null) tele.descansar();
+        tele = null;
+        SigueConectado.terminar(this);
+    }
+
+    private boolean activa() { return visible || SigueConectado.encendido(); }
 
     @Override protected void onDestroy() {
         reloj.removeCallbacksAndMessages(null);
+        if (SigueConectado.mando == this) SigueConectado.mando = null;
         SigueConectado.terminar(this);
+        unregisterReceiver(pantalla);
         actualizador.soltar();
         if (tele != null) tele.cerrar();
         super.onDestroy();
@@ -77,8 +102,9 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     private final Runnable latido = new Runnable() {
         @Override public void run() {
             if (tele != null && tele.trabada()) { tele.cerrar(); fallo(tele, null); }
-            if (tele != null) tele.consultar(cambiandoA != null);
-            reloj.postDelayed(this, 2000);
+            boolean mirando = getSystemService(android.os.PowerManager.class).isInteractive();
+            if (tele != null && mirando) tele.consultar(cambiandoA != null);
+            reloj.postDelayed(this, visible ? 2000 : 5000);
         }
     };
 
@@ -100,6 +126,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
             if (t != tele) return;
             fallos = 0; despierta = true; apagadaPorMi = false; buscada = false;
             control.estado("Conectado", VERDE);
+            SigueConectado.mostrar(this, afuera);
             if (prendiendo()) { prenderHasta = 0; noApagarHasta = System.currentTimeMillis() + 30000; t.prender(); }
             t.consultar(true);
         });
@@ -111,16 +138,25 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
             ocupadaHasta = 0; cambiandoA = null;
             tele = null; fallos++;
             control.raton(false); app = ""; control.app(app);
-            if (apagadaPorMi && !prendiendo()) { control.estado("Apagada", GRIS); return; }
-            if (visible && !buscada && !prendiendo() && (!t.estuvoLista() || fallos >= 3)) { buscarTele(); return; }
-            if (visible && (prendiendo() || fallos < 3)) {
+            if (apagadaPorMi && !prendiendo()) { control.estado("Apagada", GRIS); SigueConectado.terminar(this); return; }
+            if (activa() && !buscada && !prendiendo() && (!t.estuvoLista() || fallos >= 3)) { buscarTele(); return; }
+            if (activa() && (prendiendo() || fallos < 3)) {
                 control.estado(prendiendo() ? "Prendiendo…" : "Reconectando…", AMARILLO);
-                reloj.postDelayed(() -> { if (tele == null && visible) conectar(); }, 1000);
+                reloj.postDelayed(() -> { if (tele == null && activa()) conectar(); }, 1000);
             } else {
                 prenderHasta = 0;
                 control.estado(motivo + " · tocá acá", ROJO);
+                sinConexionAfuera();
             }
         });
+    }
+
+    private void sinConexionAfuera() {
+        if (!SigueConectado.encendido()) return;
+        SigueConectado.Datos d = new SigueConectado.Datos();
+        d.detalle = "Sin conexión · tocá un botón para reintentar";
+        d.volumen = nivelVisto; d.maximo = maximoVisto; d.spotify = afuera.spotify;
+        SigueConectado.mostrar(this, afuera = d);
     }
 
     private boolean buscada;
@@ -133,10 +169,11 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         new Thread(() -> {
             java.util.List<String> halladas = Buscador.buscar(anterior);
             runOnUiThread(() -> {
-                if (tele != null || !visible) return;
+                if (tele != null || !activa()) return;
                 if (halladas.isEmpty()) {
                     motivo = "No encuentro la tele";
                     control.estado(motivo + " · tocá acá", ROJO);
+                    sinConexionAfuera();
                     return;
                 }
                 motivo = "La tele no contesta";
@@ -157,6 +194,8 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
             android.content.SharedPreferences p = getPreferences(MODE_PRIVATE);
             control.saltos(p.getInt("atras:" + e.app, 0), p.getInt("adelante:" + e.app, 0));
             if (e.volumen >= 0) nivelVisto = e.volumen;
+            if (e.maximo > 0) maximoVisto = e.maximo;
+            actualizarAfuera(e);
             control.volumen(e.volumen, e.maximo);
             control.reproduciendo(Boolean.TRUE.equals(e.reproduciendo));
             if (cambiandoA != null && destino.contains(e.app)) { cambiandoA = null; ocupadaHasta = 0; }
@@ -166,6 +205,47 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
             else control.estado(e.app.startsWith("com.stremio") ? "En Stremio" : e.app.contains("youtube") ? "En YouTube"
                     : e.app.startsWith("com.spotify") ? "En Spotify" : "Conectado", VERDE);
         });
+    }
+
+    private static String nombre(String app) {
+        return app.startsWith("com.stremio") ? "Stremio" : app.contains("youtube") ? "YouTube" : app.startsWith("com.spotify") ? "Spotify" : null;
+    }
+
+    private void actualizarAfuera(Estado e) {
+        if (!e.despierta) { SigueConectado.terminar(this); return; }
+        SigueConectado.Datos d = new SigueConectado.Datos();
+        String donde = nombre(e.app);
+        d.titulo = !e.titulo.isEmpty() ? e.titulo : donde != null ? donde : "Mi tele";
+        d.detalle = donde != null ? "En la tele · " + donde : "Mi tele conectada";
+        d.spotify = "Spotify".equals(donde);
+        d.volumen = Math.min(nivelVisto, maximoVisto); d.maximo = maximoVisto;
+        d.reproduciendo = System.currentTimeMillis() < ignorarPausaHasta ? afuera.reproduciendo : Boolean.TRUE.equals(e.reproduciendo);
+        SigueConectado.mostrar(this, afuera = d);
+    }
+
+    /** Botones de la pantalla bloqueada, de las notificaciones y teclas de volumen del celu. */
+    @Override public void desdeAfuera(String boton, int valor) {
+        if (tele == null) { fallos = 0; buscada = false; conectar(); }
+        SigueConectado.Datos d = new SigueConectado.Datos();
+        d.titulo = afuera.titulo; d.detalle = afuera.detalle; d.spotify = afuera.spotify;
+        d.reproduciendo = afuera.reproduciendo; d.maximo = maximoVisto;
+        switch (boton) {
+            case "subir": valor = nivelVisto + 1; break;
+            case "bajar": valor = nivelVisto - 1; break;
+            case "volumen": break;
+            default:
+                if (boton.equals("play")) { d.reproduciendo = !d.reproduciendo; ignorarPausaHasta = System.currentTimeMillis() + 4000; }
+                d.volumen = nivelVisto;
+                SigueConectado.mostrar(this, afuera = d);
+                tocar(boton);
+                reloj.postDelayed(() -> { if (tele != null) tele.consultar(true); }, 4500);
+                return;
+        }
+        valor = Math.max(0, Math.min(maximoVisto, valor));
+        tele.volumen(valor, nivelVisto);
+        nivelVisto = d.volumen = valor;
+        control.volumen(valor, maximoVisto);
+        SigueConectado.mostrar(this, afuera = d);
     }
 
     @Override public void salto(Tele t, String app, boolean adelante, int s) {
@@ -258,7 +338,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
         if (control.enRaton()) raton(false);
-        else if (!control.cerrarMenu()) super.onBackPressed();
+        else if (!control.cerrarMenu()) moveTaskToBack(true);   // sigue disponible afuera
     }
 
     private boolean hayTele() {
@@ -273,6 +353,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         if (tele != null && tele.lista() && despierta) {
             apagadaPorMi = true; despierta = false;
             tele.apagar();
+            SigueConectado.terminar(this);
             control.estado("Apagada", GRIS);
         } else {
             prenderHasta = System.currentTimeMillis() + 90000;

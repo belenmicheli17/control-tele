@@ -40,6 +40,28 @@ public class ControlTest {
         assertEquals(-1, Estado.leer("").volumen);
     }
 
+    @Test public void leeTitulo() {
+        String t = TELE.replace("state=3, position=10, buffered position=0}\n", "state=3, position=10, buffered position=0}\n      metadata: size=8, description=Capítulo 3, Una serie, null\n");
+        assertEquals("Capítulo 3 · Una serie", Estado.leer(t).titulo);
+        assertEquals("", Estado.leer(TELE).titulo);
+    }
+
+    @Test public void notificacion() {
+        List<String> l = new ArrayList<>();
+        SigueConectado.mando = (b, v) -> l.add(b + v);
+        SigueConectado s = Robolectric.setupService(SigueConectado.class);
+        s.onStartCommand(null, 0, 1);
+        SigueConectado.Datos d = new SigueConectado.Datos(); d.titulo = "Una canción"; d.spotify = true; d.reproduciendo = true; d.volumen = 4; d.maximo = 30;
+        SigueConectado.mostrar(s, d);
+        android.app.Notification n = org.robolectric.Shadows.shadowOf((android.app.Service) s).getLastForegroundNotification();
+        assertEquals(5, n.actions.length);
+        android.app.Notification u = org.robolectric.Shadows.shadowOf(s.getSystemService(android.app.NotificationManager.class)).getNotification(1);
+        assertEquals("Una canción", u.extras.getString("android.title")); assertEquals("Pausar", u.actions[2].title);
+        s.onStartCommand(new android.content.Intent().setAction("subir"), 0, 2);
+        assertEquals("[subir0]", l.toString());
+        s.onDestroy();
+    }
+
     @Test public void limpiaTexto() { assertEquals("El nino que sono 100%", Tele.limpiar("El niño que soñó 100% ")); }
 
     @Test public void toquesYCaptura() throws Exception {

@@ -8,12 +8,13 @@ class Estado {
     static final String CONSULTA =
             "dumpsys power | grep mWakefulness=;"
             + "dumpsys window displays | grep mCurrentFocus || dumpsys window | grep mCurrentFocus;"
-            + "dumpsys media_session | grep -E ' package=|state=PlaybackState';"
+            + "dumpsys media_session | grep -E ' package=|state=PlaybackState|metadata: *size=';"
             + "echo ENCENDIDA $(cat /proc/uptime);"
             + "dumpsys audio | grep -A 8 -e '- STREAM_MUSIC:'";
 
     boolean despierta = true;
     String app = "";
+    String titulo = "";         // lo que se está viendo o escuchando, si la app lo cuenta
     Boolean reproduciendo;      // null: la app no lo informa
     int volumen = -1, maximo = -1;
     private long posicion = -1, actualizada, ahora = -1;
@@ -39,7 +40,7 @@ class Estado {
         Matcher f = Pattern.compile("mCurrentFocus=\\S* ?.*?\\b([a-zA-Z][\\w]*(?:\\.\\w+)+)/").matcher(t);
         while (f.find()) e.app = f.group(1);
 
-        String paquete = "";
+        String paquete = "", sonando = null;
         Boolean otra = null;
         Matcher m = Pattern.compile(" package=(\\S+)|state=PlaybackState \\{state=(?:\\w+\\()?(\\d+)\\)?(?:, position=(\\d+))?(?:.*?speed=([\\d.]+), updated=(\\d+))?").matcher(t);
         while (m.find()) {
@@ -53,7 +54,13 @@ class Estado {
                     e.posicion = Long.parseLong(m.group(3)); e.velocidad = Double.parseDouble(m.group(4)); e.actualizada = Long.parseLong(m.group(5));
                 }
             }
-            else if (otra == null || andando) otra = andando;
+            else if (otra == null || andando) { otra = andando; sonando = paquete; }
+        }
+        String dueño = e.reproduciendo != null ? e.app : sonando;
+        Matcher d = Pattern.compile(" package=(\\S+)|metadata: *size=\\d+, description=([^\\n]*)").matcher(t);
+        for (paquete = ""; d.find(); ) {
+            if (d.group(1) != null) paquete = d.group(1);
+            else if (paquete.equals(dueño)) e.titulo = limpiarTitulo(d.group(2));
         }
         if (e.reproduciendo == null) e.reproduciendo = otra;
 
@@ -74,6 +81,13 @@ class Estado {
             if ("true".equals(buscar(a, "Muted: (\\w+)"))) e.volumen = 0;
         }
         return e;
+    }
+
+    /** "Canción, Artista, null" -> "Canción · Artista" */
+    private static String limpiarTitulo(String s) {
+        java.util.LinkedHashSet<String> partes = new java.util.LinkedHashSet<>();
+        for (String p : s.trim().split(", ")) if (!p.isEmpty() && !p.equals("null")) partes.add(p);
+        return String.join(" · ", partes);
     }
 
     private static int numero(String s) { return s == null ? -1 : Integer.parseInt(s); }
