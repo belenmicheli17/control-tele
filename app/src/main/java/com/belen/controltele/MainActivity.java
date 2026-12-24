@@ -46,7 +46,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         control.setOyente(this);
         setContentView(control);
         actualizador = new Actualizador(this);
-        SigueConectado.mando = this;
+        SigueConectado.tomarMando(this);
         registerReceiver(pantalla, new android.content.IntentFilter(Intent.ACTION_SCREEN_ON));
     }
 
@@ -207,29 +207,18 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         });
     }
 
-    private static String nombre(String app) {
-        return app.startsWith("com.stremio") ? "Stremio" : app.contains("youtube") ? "YouTube" : app.startsWith("com.spotify") ? "Spotify" : null;
-    }
-
     private void actualizarAfuera(Estado e) {
         if (!e.despierta) { SigueConectado.terminar(this); return; }
-        SigueConectado.Datos d = new SigueConectado.Datos();
-        String donde = nombre(e.app);
-        d.titulo = !e.titulo.isEmpty() ? e.titulo : donde != null ? donde : "Mi tele";
-        d.detalle = donde != null ? "En la tele · " + donde : "Mi tele conectada";
-        d.spotify = "Spotify".equals(donde);
-        if (donde != null) d.color = d.spotify ? 0xFF159A4B : donde.equals("YouTube") ? 0xFFC42833 : 0xFF6A48D8;
-        d.volumen = Math.min(nivelVisto, maximoVisto); d.maximo = maximoVisto;
-        d.reproduciendo = System.currentTimeMillis() < ignorarPausaHasta ? afuera.reproduciendo : Boolean.TRUE.equals(e.reproduciendo);
+        SigueConectado.Datos d = SigueConectado.Datos.de(e, nivelVisto, maximoVisto);
+        if (System.currentTimeMillis() < ignorarPausaHasta) d.reproduciendo = afuera.reproduciendo;
         SigueConectado.mostrar(this, afuera = d);
     }
 
     /** Botones de la pantalla bloqueada, de las notificaciones y teclas de volumen del celu. */
     @Override public void desdeAfuera(String boton, int valor) {
         if (tele == null) { fallos = 0; buscada = false; conectar(); }
-        SigueConectado.Datos d = new SigueConectado.Datos();
-        d.titulo = afuera.titulo; d.detalle = afuera.detalle; d.spotify = afuera.spotify; d.color = afuera.color;
-        d.reproduciendo = afuera.reproduciendo; d.maximo = maximoVisto;
+        SigueConectado.Datos d = afuera.copia();
+        d.maximo = maximoVisto;
         switch (boton) {
             case "subir": valor = nivelVisto + 1; break;
             case "bajar": valor = nivelVisto - 1; break;

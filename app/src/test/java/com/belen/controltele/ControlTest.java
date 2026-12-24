@@ -62,6 +62,20 @@ public class ControlTest {
         s.onDestroy();
     }
 
+    @Test public void widget() throws Exception {
+        android.content.Context c = org.robolectric.RuntimeEnvironment.getApplication();
+        c.getResources().getDisplayMetrics().density = 2; c.getResources().getDisplayMetrics().scaledDensity = 2; c.getResources().getDisplayMetrics().densityDpi = 320;
+        Bitmap b = Bitmap.createBitmap(760, 660, Bitmap.Config.ARGB_8888); Canvas lienzo = new Canvas(b); lienzo.drawColor(0xFF5B7A99);
+        int y = 20;
+        for (int[] q : new int[][]{{R.layout.widget, 400}, {R.layout.widget_bajo, 180}}) {
+            View v = Widget.vista(c, q[0]).apply(c, new android.widget.FrameLayout(c));
+            v.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(q[1], View.MeasureSpec.EXACTLY));
+            v.layout(0, 0, 720, q[1]);
+            lienzo.save(); lienzo.translate(20, y); v.draw(lienzo); lienzo.restore(); y += q[1] + 30;
+        }
+        try (FileOutputStream o = new FileOutputStream("build/widget.png")) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+    }
+
     @Test public void limpiaTexto() { assertEquals("El nino que sono 100%", Tele.limpiar("El niño que soñó 100% ")); }
 
     @Test public void toquesYCaptura() throws Exception {

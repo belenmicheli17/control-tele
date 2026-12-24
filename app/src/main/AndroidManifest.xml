@@ -12,6 +12,10 @@
         android:icon="@mipmap/icono"
         android:allowBackup="false"
         android:theme="@style/Tema">
+        <receiver android:name=".Widget" android:exported="false" android:label="Control de la tele">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
+        </receiver>
         <service android:name=".SigueConectado" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <activity android:name=".MainActivity" android:exported="true"
             android:launchMode="singleTop"

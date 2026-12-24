@@ -28,6 +28,25 @@ public class SigueConectado extends Service {
         boolean reproduciendo, spotify;
         int volumen, maximo = 15, color = 0xFF3A3E47;
 
+        Datos copia() {
+            Datos d = new Datos();
+            d.titulo = titulo; d.detalle = detalle; d.reproduciendo = reproduciendo; d.spotify = spotify;
+            d.volumen = volumen; d.maximo = maximo; d.color = color;
+            return d;
+        }
+
+        static Datos de(Estado e, int nivel, int maximo) {
+            Datos d = new Datos();
+            String donde = e.app.startsWith("com.stremio") ? "Stremio" : e.app.contains("youtube") ? "YouTube" : e.app.startsWith("com.spotify") ? "Spotify" : null;
+            d.titulo = !e.titulo.isEmpty() ? e.titulo : donde != null ? donde : "Mi tele";
+            d.detalle = donde != null ? "En la tele · " + donde : "Mi tele conectada";
+            d.spotify = "Spotify".equals(donde);
+            if (donde != null) d.color = d.spotify ? 0xFF159A4B : donde.equals("YouTube") ? 0xFFC42833 : 0xFF6A48D8;
+            d.volumen = Math.min(nivel, maximo); d.maximo = maximo;
+            d.reproduciendo = Boolean.TRUE.equals(e.reproduciendo);
+            return d;
+        }
+
         @Override public boolean equals(Object o) {
             if (!(o instanceof Datos)) return false;
             Datos d = (Datos) o;
@@ -42,12 +61,20 @@ public class SigueConectado extends Service {
 
     static Mando mando;
     private static SigueConectado activo;
-    private static Datos datos = new Datos();
+    static Datos datos = new Datos();
     private static final String CANAL = "control";
 
     private MediaSession sesion;
     private VolumeProvider volumen;
     private Datos mostrado;
+    private static Suelto suelto;
+
+    /** La pantalla del control toma el mando: el del widget se retira. */
+    static void tomarMando(Mando nuevo) {
+        mando = nuevo;
+        if (suelto != null) suelto.cerrar();
+        suelto = null;
+    }
 
     static boolean encendido() { return activo != null; }
 
@@ -91,6 +118,8 @@ public class SigueConectado extends Service {
 
     @Override public void onDestroy() {
         activo = null;
+        if (suelto != null) { suelto.cerrar(); if (mando == suelto) mando = null; suelto = null; }
+        Widget.actualizar(this);
         sesion.setActive(false);
         sesion.release();
         super.onDestroy();
@@ -99,7 +128,8 @@ public class SigueConectado extends Service {
     @Override public IBinder onBind(Intent i) { return null; }
 
     private void mandar(String boton) {
-        if (mando != null) mando.desdeAfuera(boton, 0); else stopSelf();
+        if (mando == null) mando = suelto = new Suelto(getApplicationContext(), datos);
+        mando.desdeAfuera(boton, 0);
     }
 
     private PendingIntent abrir() {
@@ -136,6 +166,7 @@ public class SigueConectado extends Service {
         if (!primera) getSystemService(NotificationManager.class).notify(1, n);
         else if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
         else startForeground(1, n);
+        Widget.actualizar(this);
     }
 
     private android.graphics.Bitmap fondo;
