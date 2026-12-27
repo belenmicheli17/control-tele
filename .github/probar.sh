@@ -13,7 +13,13 @@ adb shell "run-as com.belen.controltele sh -c 'mkdir -p shared_prefs; echo \"<ma
 adb shell am start -n com.belen.controltele/.MainActivity; sleep 25
 adb shell "ps -A -o USER,ARGS | grep -E 'monkey|Servidor|app_process'; ls -l /data/local/tmp"
 adb shell wm size
-adb shell uiautomator dump /sdcard/x.xml >/dev/null; adb exec-out screencap -p > /tmp/p.png
+echo "=== 3. tocar los botones"
+adb shell input tap 242 463; sleep 4; adb shell input tap 78 463; sleep 3
+adb logcat -d -s REPRODUCTOR
+adb shell dumpsys media_session | grep -A 12 'com.belen.controltele/' | grep -E 'state=|description' | head -3
+adb exec-out screencap -p > /tmp/p.png
+echo "=== 4. al cerrar la app no tiene que quedar nada suelto"
+adb shell am force-stop com.belen.controltele; sleep 4; adb shell "ps -A -o USER,ARGS | grep -E 'Servidor|commands.hid' | grep -v grep"; echo "(fin)"
 W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); echo "TAM $W"
 adb shell dumpsys window | grep -E 'mCurrentFocus|mStable='
 adb logcat -d | grep -E 'AndroidRuntime|FATAL' | head
