@@ -104,7 +104,7 @@ class Tele {
 
     /** Lo deja listo de fondo; la primera vez de cada versión tiene que copiarse a la tele. */
     void preparar(File apk, int version) {
-        enAparte(() -> {
+        enAparte(() -> { try {
             String ruta = "/data/local/tmp/control-tele-" + version + ".apk";
             if (!principal.shell("stat -c %s " + ruta + " 2>/dev/null").getAllOutput().trim().equals("" + apk.length())) {
                 principal.shell("rm -f /data/local/tmp/control-tele-*.apk");
@@ -113,11 +113,28 @@ class Tele {
             AdbStream s = principal.open("exec:CLASSPATH=" + ruta + " exec app_process / com.belen.controltele.Servidor 2>/dev/null");
             String r = s.getSource().readUtf8LineStrict();
             if (r.equals("LISTO")) servidor = s; else s.close();
-        });
+        } finally { yaPreparado(); } });
     }
 
     void saltar(boolean adelante) {
-        enAparte(() -> { if (!pedir("" + (adelante ? ADELANTA : -ATRASA) * 1000)) tecla(adelante ? 90 : 89); });
+        long ms = (adelante ? ADELANTA : -ATRASA) * 1000L;
+        synchronized (this) {
+            // Todavía se está conectando: se guarda y se hace apenas pueda
+            if (!preparado) { saltoGuardado += ms; guardadoEn = System.currentTimeMillis(); return; }
+        }
+        enAparte(() -> { if (!pedir("" + ms)) tecla(adelante ? 90 : 89); });
+    }
+
+    private boolean preparado;
+    private long saltoGuardado, guardadoEn;
+
+    private void yaPreparado() throws Exception {
+        long ms;
+        synchronized (this) {
+            preparado = true;
+            ms = System.currentTimeMillis() - guardadoEn < 30000 ? saltoGuardado : 0;
+        }
+        if (ms != 0 && !pedir("" + ms)) tecla(ms > 0 ? 90 : 89);
     }
 
     void irA(long ms) {

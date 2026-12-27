@@ -10,7 +10,7 @@ adb logcat -d -s REPRODUCTOR
 echo "=== 2. la app completa, conectada a su propio Android"
 adb logcat -c
 adb shell "run-as com.belen.controltele sh -c 'mkdir -p shared_prefs; echo \"<map><string name=\\\"ip\\\">127.0.0.1</string></map>\" > shared_prefs/MainActivity.xml; cat shared_prefs/MainActivity.xml'"
-adb shell am start -n com.belen.controltele/.MainActivity; sleep 25
+adb shell am start -n com.belen.controltele/.MainActivity; sleep 5; adb shell "ps -A -o ARGS | grep -E 'monkey|Servidor' | grep -v grep; echo CONECTANDO"; adb shell input tap 241 458; sleep 25
 adb shell "ps -A -o USER,ARGS | grep -E 'monkey|Servidor|app_process'; ls -l /data/local/tmp"
 adb shell wm size
 echo "=== 3. tocar los botones"
