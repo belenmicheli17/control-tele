@@ -58,6 +58,7 @@ class Tele {
     boolean trabada() {
         long ahora = System.currentTimeMillis();
         if (venceSondeo > 0 && ahora > venceSondeo) soltarSondeo();
+        if (venceSalto > 0 && ahora > venceSalto) { venceSalto = 0; cerrarAparte(servidor); }
         return !cerrada && ((venceCola > 0 && ahora > venceCola) || sondeosFallidos >= 4);
     }
 
@@ -91,6 +92,48 @@ class Tele {
         int s = toques == 1 ? e.salto(base) : 0;
         if (s != 0 && (s > 0) == (sentido == 90)) oyente.salto(this, e.app, s > 0, Math.abs(s));
         toques = 0; ultimo = e;
+    }
+
+    // ---------- saltos: un programita nuestro que corre en la tele (ver Servidor) ----------
+
+    static final int ATRASA = 10, ADELANTA = 30;
+    private final ExecutorService aparte = Executors.newSingleThreadExecutor();
+    private volatile AdbStream servidor;
+    private volatile long venceSalto;
+
+    /** Lo deja listo de fondo; la primera vez de cada versión tiene que copiarse a la tele. */
+    void preparar(File apk, int version) {
+        enAparte(() -> {
+            String ruta = "/data/local/tmp/control-tele-" + version + ".apk";
+            if (!principal.shell("stat -c %s " + ruta + " 2>/dev/null").getAllOutput().trim().equals("" + apk.length())) {
+                principal.shell("rm -f /data/local/tmp/control-tele-*.apk");
+                principal.push(apk, ruta, 0644, System.currentTimeMillis());
+            }
+            AdbStream s = principal.open("exec:CLASSPATH=" + ruta + " exec app_process / com.belen.controltele.Servidor 2>/dev/null");
+            String r = s.getSource().readUtf8LineStrict();
+            if (r.equals("LISTO")) servidor = s; else s.close();
+        });
+    }
+
+    void saltar(boolean adelante) {
+        enAparte(() -> {
+            AdbStream s = servidor;
+            String r = "NO";
+            if (s != null) try {
+                venceSalto = System.currentTimeMillis() + 6000;
+                s.getSink().writeUtf8((adelante ? ADELANTA : -ATRASA) * 1000 + "\n").flush();
+                r = s.getSource().readUtf8LineStrict();
+            } catch (IOException seCorto) {
+                servidor = null;
+            } finally { venceSalto = 0; }
+            if (!r.startsWith("OK")) tecla(adelante ? 90 : 89);
+        });
+    }
+
+    private void enAparte(Tarea t) {
+        try {
+            aparte.execute(() -> { try { if (!cerrada) t.hacer(); } catch (Exception sinSaltos) { /* quedan las teclas comunes */ } });
+        } catch (java.util.concurrent.RejectedExecutionException yaCerrada) { }
     }
 
     /** Para mantener apretado: si la tele viene atrasada, no acumula toques. */
@@ -293,7 +336,8 @@ class Tele {
         if (raton != null) raton.cerrar();
         cola.shutdownNow();
         sondeo.shutdownNow();
-        cerrarAparte(canal, principal, secundaria);
+        aparte.shutdownNow();
+        cerrarAparte(canal, servidor, principal, secundaria);
     }
 
     private void encolar(long limite, Tarea t) {

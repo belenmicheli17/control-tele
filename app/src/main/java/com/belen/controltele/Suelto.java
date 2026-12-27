@@ -89,8 +89,8 @@ class Suelto implements SigueConectado.Mando, Tele.Oyente {
             case "stremio": d.detalle = "Abriendo Stremio…"; tele.abrirApp("Stremio", "com.stremio.one"); break;
             case "youtube": d.detalle = "Abriendo YouTube…"; tele.abrirApp("YouTube", "com.google.android.youtube.tv", "com.google.android.youtube"); break;
             case "spotify": d.detalle = "Abriendo Spotify…"; tele.abrirApp("Spotify", "com.spotify.tv.android", "com.spotify.music"); break;
-            case "retroceder": tele.tecla(89); break;
-            case "adelantar": tele.tecla(90); break;
+            case "retroceder": tele.saltar(false); break;
+            case "adelantar": tele.saltar(true); break;
             case "anterior": tele.tecla(88); break;
             case "siguiente": tele.tecla(87); break;
             case "play":
@@ -108,6 +108,7 @@ class Suelto implements SigueConectado.Mando, Tele.Oyente {
         reloj.post(() -> {
             if (t != tele || cerrado) return;
             fallos = 0; buscada = false; pendiente = null;
+            t.preparar(new java.io.File(c.getPackageCodePath()), MainActivity.version(c));
             t.consultar(true);
         });
     }

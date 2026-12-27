@@ -117,6 +117,11 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         tele.conectar();
     }
 
+    static int version(android.content.Context c) {
+        try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode; }
+        catch (android.content.pm.PackageManager.NameNotFoundException imposible) { return 0; }
+    }
+
     private boolean prendiendo() { return System.currentTimeMillis() < prenderHasta; }
 
     // ---------- lo que cuenta la tele (llega desde otros hilos) ----------
@@ -126,6 +131,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
             if (t != tele) return;
             fallos = 0; despierta = true; apagadaPorMi = false; buscada = false;
             control.estado("Conectado", VERDE);
+            t.preparar(new java.io.File(getPackageCodePath()), version(this));
             SigueConectado.mostrar(this, afuera);
             if (prendiendo()) { prenderHasta = 0; noApagarHasta = System.currentTimeMillis() + 30000; t.prender(); }
             t.consultar(true);
@@ -191,8 +197,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
             despierta = e.despierta;
             app = e.despierta ? e.app : "";
             control.app(app);
-            android.content.SharedPreferences p = getPreferences(MODE_PRIVATE);
-            control.saltos(p.getInt("atras:" + e.app, 0), p.getInt("adelante:" + e.app, 0));
+            control.saltos(Tele.ATRASA, Tele.ADELANTA);
             if (e.volumen >= 0) nivelVisto = e.volumen;
             if (e.maximo > 0) maximoVisto = e.maximo;
             actualizarAfuera(e);
@@ -272,6 +277,8 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         }
         if (!hayTele()) return;
         switch (boton) {
+            case "retroceder": tele.saltar(false); break;
+            case "adelantar": tele.saltar(true); break;
             case "anterior": tele.tecla(88); break;
             case "siguiente": tele.tecla(87); break;
             case "inicio": tele.inicio(); break;
@@ -293,7 +300,9 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
     }
 
     @Override public void repetir(String boton) {
-        if (tele != null && tele.lista()) tele.repetir(TECLAS.get(boton));
+        if (tele == null || !tele.lista()) return;
+        if (boton.equals("retroceder") || boton.equals("adelantar")) tele.saltar(boton.equals("adelantar"));
+        else tele.repetir(TECLAS.get(boton));
     }
 
     @Override public void volumen(int nivel) {

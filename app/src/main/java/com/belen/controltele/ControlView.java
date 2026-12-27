@@ -444,7 +444,8 @@ public class ControlView extends View {
         @Override public void run() {
             if (apretada == null) return;
             oyente.repetir(apretada.id);
-            postDelayed(this, 130);
+            boolean salto = apretada.id.equals("retroceder") || apretada.id.equals("adelantar");
+            postDelayed(this, salto ? 700 : 130);
         }
     };
 
