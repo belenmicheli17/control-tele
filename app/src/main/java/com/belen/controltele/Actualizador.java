@@ -13,9 +13,6 @@ import android.os.Build;
 import android.provider.Settings;
 import android.widget.Toast;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -24,7 +21,7 @@ import java.net.URL;
 
 /** Mira si hay una versión nueva en GitHub y la instala encima de la actual. */
 class Actualizador {
-    private static final String ULTIMA = "https://api.github.com/repos/belenmicheli17/control-tele/releases/latest";
+    private static final String BASE = "https://github.com/belenmicheli17/control-tele/releases/";
     private static final String AVISO = "com.belen.controltele.INSTALACION";
     private final Activity a;
     private boolean preguntado;
@@ -50,21 +47,23 @@ class Actualizador {
 
     void soltar() { a.unregisterReceiver(resultado); }
 
-    void buscar() {
+    void buscar(boolean aPedido) {
+        if (aPedido) preguntado = false;
         if (preguntado) return;
         new Thread(() -> {
             try {
-                JSONObject r = new JSONObject(new String(bajar(ULTIMA), "UTF-8"));
-                int nueva = Integer.parseInt(r.getString("tag_name").replaceAll("\\D", ""));
-                long actual = a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionCode;
-                if (nueva <= actual) return;
-                JSONArray archivos = r.getJSONArray("assets");
-                for (int i = 0; i < archivos.length(); i++) {
-                    JSONObject x = archivos.getJSONObject(i);
-                    if (x.getString("name").endsWith(".apk")) { preguntar(x.getString("browser_download_url")); return; }
-                }
+                // La página "latest" redirige a .../tag/v45. No se usa la API de GitHub porque limita las
+                // consultas por conexión, y en Starlink muchas casas comparten la misma.
+                HttpURLConnection c = (HttpURLConnection) new URL(BASE + "latest").openConnection();
+                c.setInstanceFollowRedirects(false);
+                c.setConnectTimeout(10000); c.setReadTimeout(20000);
+                String destino = c.getHeaderField("Location");
+                c.disconnect();
+                int nueva = Integer.parseInt(destino.substring(destino.lastIndexOf('/') + 1).replaceAll("\\D", ""));
+                if (nueva > MainActivity.version(a)) preguntar(BASE + "download/v" + nueva + "/ControlTele.apk");
+                else if (aPedido) avisar("Ya tenés la última versión");
             } catch (Exception sinInternet) {
-                // Se vuelve a mirar la próxima vez que se abra
+                if (aPedido) avisar("No pude buscar la actualización. Probá en un rato");
             }
         }).start();
     }

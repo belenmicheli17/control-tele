@@ -21,9 +21,10 @@ public class ControlView extends View {
         void raton(boolean encendido);
         void moverRaton(float dx, float dy);
         void clicRaton();
+        void irA(long ms);
     }
 
-    static final float ANCHO = 360, ALTO = 730;
+    static final float ANCHO = 360, ALTO = 738;
     private static final int BLANCO = 0xFFFFFFFF, NEGRO = 0xFF15161A;
     private static final float TRAZO = 2.4f;
     private static final float VX = 284, VAN = 52;
@@ -79,14 +80,14 @@ public class ControlView extends View {
         zona("atras", rect(28, 402, 68, 50, 25));
         zona("inicio", rect(106, 402, 68, 50, 25));
         zona("raton", rect(184, 402, 68, 50, 25));
-        zona("especial", rect(24, 588, 312, 48, 24));
-        zona("subtitulos", rect(24, 588, 151, 48, 24));
-        zona("audio", rect(185, 588, 151, 48, 24));
+        zona("especial", rect(24, 606, 312, 46, 24));
+        zona("subtitulos", rect(24, 606, 151, 46, 24));
+        zona("audio", rect(185, 606, 151, 46, 24));
         zona("play", circulo(180, 520, 42));
         zona("retroceder", circulo(83, 520, 32));
         zona("adelantar", circulo(277, 520, 32));
-        zona("microfono", circulo(308, 676, 27));
-        zona("teclado", rect(24, 648, 312, 56, 28));
+        zona("microfono", circulo(308, 691, 27));
+        zona("teclado", rect(24, 664, 312, 54, 28));
     }
 
     void setOyente(Oyente o) { oyente = o; }
@@ -197,11 +198,11 @@ public class ControlView extends View {
         if (enSpotify) { cancion(c, 83, 520, -1); cancion(c, 277, 520, 1); }
         else { doble(c, 82, 520, -1); doble(c, 278, 520, 1); }
         if (enSpotify) {
-            texto(c, "Mantené: " + (atrasa.isEmpty() ? "atrás" : atrasa), 78, 564, 12, 0xFFDADDE3, Paint.Align.CENTER, media500);
-            texto(c, "Mantené: " + (adelanta.isEmpty() ? "adelante" : adelanta), 282, 564, 12, 0xFFDADDE3, Paint.Align.CENTER, media500);
+            texto(c, "Mantené: " + (atrasa.isEmpty() ? "atrás" : atrasa), 78, 561, 12, 0xFFDADDE3, Paint.Align.CENTER, media500);
+            texto(c, "Mantené: " + (adelanta.isEmpty() ? "adelante" : adelanta), 282, 561, 12, 0xFFDADDE3, Paint.Align.CENTER, media500);
         } else {
-            texto(c, atrasa, 83, 565, 14, 0xFFDADDE3, Paint.Align.CENTER, media500);
-            texto(c, adelanta, 277, 565, 14, 0xFFDADDE3, Paint.Align.CENTER, media500);
+            texto(c, atrasa, 83, 561, 13, 0xFFDADDE3, Paint.Align.CENTER, media500);
+            texto(c, adelanta, 277, 561, 13, 0xFFDADDE3, Paint.Align.CENTER, media500);
         }
         blanca(c, 180, 520, 37, esta("play"));
         trazo(NEGRO, reproduciendo ? 7.5f : 6);
@@ -209,28 +210,29 @@ public class ControlView extends View {
         else { p.setStyle(Paint.Style.FILL_AND_STROKE); c.drawPath(pathDe("M174.5 509.5L191.5 520L174.5 530.5Z"), p); }
 
         if (enSpotify) {
-            pildora(c, "especial", 24, 588, 312, 48);
-            icono(c, 118, 612, .95f, "M5 4v16M10 4v16M14.5 5l4.5 15", BLANCO);
-            texto(c, "Tu biblioteca", 140, 617.5f, 16, BLANCO, Paint.Align.LEFT, media500);
+            pildora(c, "especial", 24, 606, 312, 46);
+            icono(c, 118, 629, .95f, "M5 4v16M10 4v16M14.5 5l4.5 15", BLANCO);
+            texto(c, "Tu biblioteca", 140, 634.5f, 16, BLANCO, Paint.Align.LEFT, media500);
         } else if (enYouTube) {
-            pildora(c, "especial", 24, 588, 312, 48);
-            icono(c, 134, 612, .95f, "M12 4a8 8 0 1 1-7.4 5M4.500 4.500V9H9M12 8v4.500l3 2", BLANCO);
-            texto(c, "Historial", 156, 617.5f, 16, BLANCO, Paint.Align.LEFT, media500);
+            pildora(c, "especial", 24, 606, 312, 46);
+            icono(c, 134, 629, .95f, "M12 4a8 8 0 1 1-7.4 5M4.500 4.500V9H9M12 8v4.500l3 2", BLANCO);
+            texto(c, "Historial", 156, 634.5f, 16, BLANCO, Paint.Align.LEFT, media500);
         } else {
-        int capa = enStremio ? -1 : c.saveLayerAlpha(0, 570, ANCHO, 648, 90);
-        pildora(c, "subtitulos", 24, 588, 151, 48); pildora(c, "audio", 185, 588, 151, 48);
-        icono(c, 59, 612, .95f, "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM7 12h3M13.5 12H17M7 15.5h6M16 15.5h1", BLANCO);
-        texto(c, "Subtítulos", 79, 617.5f, 16, BLANCO, Paint.Align.LEFT, media500);
-        icono(c, 234, 612, .95f, "M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3", BLANCO);
-        texto(c, "Audio", 254, 617.5f, 16, BLANCO, Paint.Align.LEFT, media500);
+        int capa = enStremio ? -1 : c.saveLayerAlpha(0, 596, ANCHO, 664, 90);
+        pildora(c, "subtitulos", 24, 606, 151, 46); pildora(c, "audio", 185, 606, 151, 46);
+        icono(c, 59, 629, .95f, "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM7 12h3M13.5 12H17M7 15.5h6M16 15.5h1", BLANCO);
+        texto(c, "Subtítulos", 79, 634.5f, 16, BLANCO, Paint.Align.LEFT, media500);
+        icono(c, 234, 629, .95f, "M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3", BLANCO);
+        texto(c, "Audio", 254, 634.5f, 16, BLANCO, Paint.Align.LEFT, media500);
         if (capa >= 0) c.restoreToCount(capa);
         }
 
-        pildora(c, "teclado", 24, 648, 312, 56);
-        icono(c, 56, 676, 1.05f, "M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8", BLANCO);
-        texto(c, enYouTube ? "Buscar en YouTube" : enSpotify ? "Buscar en Spotify" : "Escribir o dictar", 82, 681.5f, 16, BLANCO, Paint.Align.LEFT, media500);
-        blanca(c, 308, 676, 21, esta("microfono"));
-        icono(c, 308, 676, .95f, "M12 3.5a3 3 0 0 1 3 3V11a3 3 0 0 1-6 0V6.5a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21", NEGRO);
+        pildora(c, "teclado", 24, 664, 312, 54);
+        icono(c, 56, 691, 1.05f, "M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8", BLANCO);
+        texto(c, enYouTube ? "Buscar en YouTube" : enSpotify ? "Buscar en Spotify" : "Escribir o dictar", 82, 696.5f, 16, BLANCO, Paint.Align.LEFT, media500);
+        blanca(c, 308, 691, 21, esta("microfono"));
+        icono(c, 308, 691, .95f, "M12 3.5a3 3 0 0 1 3 3V11a3 3 0 0 1-6 0V6.5a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21", NEGRO);
+        barraAvance(c);
         if (menu != null) menu(c);
     }
 
@@ -255,6 +257,54 @@ public class ControlView extends View {
             icono(c, 66 + i * 78, 666, 1.05f, i == 0 ? VOLVER : i == 1 ? CASA : FLECHAS, i == 2 ? NEGRO : BLANCO);
         }
         barraVolumen(c);
+    }
+
+    // ---------- barra de avance ----------
+
+    private static final float AX = 74, AAN = 212, AY = 586;
+    private long posicion, total, medidaEn, ignorarAvance;
+    private boolean andando, buscando;
+    private float dedoEn;
+
+    /** total 0: no hay nada que mostrar. */
+    void progreso(long pos, long tot, boolean anda) {
+        if (buscando || (System.currentTimeMillis() < ignorarAvance && tot > 0)) return;
+        posicion = pos; total = tot; andando = anda; medidaEn = System.currentTimeMillis();
+        invalidate();
+    }
+
+    private long vaPor() {
+        if (buscando) return (long) (dedoEn * total);
+        return Math.min(total, posicion + (andando ? System.currentTimeMillis() - medidaEn : 0));
+    }
+
+    static String reloj(long ms) {
+        long s = ms / 1000;
+        return s >= 3600 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+                : String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60);
+    }
+
+    private void barraAvance(Canvas c) {
+        if (total <= 0) return;
+        long va = vaPor(); float x = AX + AAN * va / total;
+        texto(c, reloj(va), 24, AY + 4.5f, 13, buscando ? BLANCO : 0xFFDADDE3, Paint.Align.LEFT, media500);
+        texto(c, reloj(total), 336, AY + 4.5f, 13, 0xFFDADDE3, Paint.Align.RIGHT, media500);
+        lleno(c, rect(AX, AY - 2.5f, AAN, 5, 2.5f), 0xFF3A3E47);
+        lleno(c, rect(AX, AY - 2.5f, Math.max(5, x - AX), 5, 2.5f), BLANCO);
+        blanca(c, x, AY, buscando ? 10 : 7.5f, false);
+        if (andando && !buscando) postInvalidateDelayed(1000);
+    }
+
+    private void toqueAvance(MotionEvent e, float x) {
+        dedoEn = Math.max(0, Math.min(1, (x - AX) / AAN));
+        int a = e.getActionMasked();
+        if (a == MotionEvent.ACTION_DOWN) { buscando = true; vibrar(); }
+        else if (a == MotionEvent.ACTION_UP) {
+            long ms = vaPor();
+            buscando = false; posicion = ms; medidaEn = System.currentTimeMillis(); ignorarAvance = medidaEn + 4000;
+            vibrar(); oyente.irA(ms);
+        } else if (a == MotionEvent.ACTION_CANCEL) buscando = false;
+        invalidate();
     }
 
     // ---------- menú de idiomas ----------
@@ -494,6 +544,8 @@ public class ControlView extends View {
             invalidate();
             return true;
         }
+        if (buscando || (!raton && total > 0 && e.getActionMasked() == MotionEvent.ACTION_DOWN
+                && y > AY - 14 && y < AY + 16 && x > AX - 14 && x < AX + AAN + 14)) { toqueAvance(e, x); return true; }
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 if (x >= VX - 10 && y >= vy() - 6 && y <= vy() + val() + 6) {

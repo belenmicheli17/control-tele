@@ -154,6 +154,8 @@ class Suelto implements SigueConectado.Mando, Tele.Oyente {
         });
     }
 
+    @Override public void progreso(Tele t, String app, long posicion, long total, boolean andando) { }
+
     @Override public void aviso(String texto) { reloj.post(() -> Toast.makeText(c, texto, Toast.LENGTH_SHORT).show()); }
 
     @Override public void salto(Tele t, String app, boolean adelante, int s) {

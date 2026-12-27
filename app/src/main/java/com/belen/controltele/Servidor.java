@@ -30,7 +30,7 @@ public class Servidor {
             decir("LISTO");
             for (String l; (l = entrada.readLine()) != null; ) {
                 String r;
-                try { r = saltar(m, Long.parseLong(l.trim())); } catch (Exception e) { r = "NO " + e; }
+                try { r = atender(m, l.trim()); } catch (Exception e) { r = "NO " + e; }
                 decir(r.replace('\n', ' '));
             }
         } catch (Throwable t) {
@@ -41,28 +41,36 @@ public class Servidor {
 
     private static void decir(String s) { System.out.println(s); System.out.flush(); }
 
-    /** Salta esa cantidad de milisegundos en lo que suena; si no suena nada, en lo último que está en pausa. */
-    private static String saltar(MediaSessionManager m, long cuanto) {
-        MediaController elegido = null;
+    /** "e": cómo va; "a 65000": ir a ese milisegundo; "-10000": saltar esa cantidad. */
+    private static String atender(MediaSessionManager m, String l) {
+        MediaController x = elegir(m);
+        if (x == null) return "NO hay nada que acepte saltos";
+        PlaybackState e = x.getPlaybackState();
+        long ahora = SystemClock.elapsedRealtime(), desde = e.getPosition();
+        boolean anda = e.getState() == PlaybackState.STATE_PLAYING;
+        if (anda) desde += (long) ((ahora - e.getLastPositionUpdateTime()) * e.getPlaybackSpeed());
+        MediaMetadata d = x.getMetadata();
+        long total = d == null ? 0 : d.getLong(MediaMetadata.METADATA_KEY_DURATION);
+        if (l.equals("e")) return "OK " + x.getPackageName() + " " + desde + " " + total + " " + (anda ? 1 : 0);
+        // Varios toques seguidos se suman, aunque el video todavía no haya llegado al salto anterior
+        if (deQuien.equals(x.getPackageName()) && ahora - pedidoEn < 2500) desde = objetivo;
+        long hasta = Math.max(0, l.startsWith("a ") ? Long.parseLong(l.substring(2)) : desde + Long.parseLong(l));
+        if (total > 0) hasta = Math.min(hasta, Math.max(0, total - 2000));
+        x.getTransportControls().seekTo(hasta);
+        objetivo = hasta; pedidoEn = ahora; deQuien = x.getPackageName();
+        return "OK " + deQuien + " " + hasta + " " + total + " " + (anda ? 1 : 0);
+    }
+
+    /** Lo que está sonando; si no suena nada, lo último que quedó en pausa. */
+    private static MediaController elegir(MediaSessionManager m) {
+        MediaController pausado = null;
         for (MediaController x : m.getActiveSessions(null)) {
             PlaybackState e = x.getPlaybackState();
             if (e == null || (e.getActions() & PlaybackState.ACTION_SEEK_TO) == 0) continue;
-            boolean suena = e.getState() == PlaybackState.STATE_PLAYING || e.getState() == PlaybackState.STATE_BUFFERING;
-            if (suena) { elegido = x; break; }
-            if (elegido == null && e.getState() == PlaybackState.STATE_PAUSED) elegido = x;
+            int s = e.getState();
+            if (s == PlaybackState.STATE_PLAYING || s == PlaybackState.STATE_BUFFERING) return x;
+            if (pausado == null && s == PlaybackState.STATE_PAUSED) pausado = x;
         }
-        if (elegido == null) return "NO hay nada que acepte saltos";
-        PlaybackState e = elegido.getPlaybackState();
-        long ahora = SystemClock.elapsedRealtime(), desde = e.getPosition();
-        if (e.getState() == PlaybackState.STATE_PLAYING) desde += (long) ((ahora - e.getLastPositionUpdateTime()) * e.getPlaybackSpeed());
-        // Varios toques seguidos se suman, aunque el video todavía no haya llegado al salto anterior
-        if (deQuien.equals(elegido.getPackageName()) && ahora - pedidoEn < 2500) desde = objetivo;
-        long hasta = Math.max(0, desde + cuanto);
-        MediaMetadata d = elegido.getMetadata();
-        long total = d == null ? 0 : d.getLong(MediaMetadata.METADATA_KEY_DURATION);
-        if (total > 0) hasta = Math.min(hasta, Math.max(0, total - 2000));
-        elegido.getTransportControls().seekTo(hasta);
-        objetivo = hasta; pedidoEn = ahora; deQuien = elegido.getPackageName();
-        return "OK " + deQuien + " " + hasta + " " + total;
+        return pausado;
     }
 }

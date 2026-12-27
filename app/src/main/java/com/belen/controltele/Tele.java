@@ -25,6 +25,7 @@ class Tele {
         void novedades(Tele t, Estado e);
         void aviso(String texto);
         void salto(Tele t, String app, boolean adelante, int segundos);
+        void progreso(Tele t, String app, long posicion, long total, boolean andando);
     }
 
     interface Tarea { void hacer() throws Exception; }
@@ -116,18 +117,29 @@ class Tele {
     }
 
     void saltar(boolean adelante) {
-        enAparte(() -> {
-            AdbStream s = servidor;
-            String r = "NO";
-            if (s != null) try {
-                venceSalto = System.currentTimeMillis() + 6000;
-                s.getSink().writeUtf8((adelante ? ADELANTA : -ATRASA) * 1000 + "\n").flush();
-                r = s.getSource().readUtf8LineStrict();
-            } catch (IOException seCorto) {
-                servidor = null;
-            } finally { venceSalto = 0; }
-            if (!r.startsWith("OK")) tecla(adelante ? 90 : 89);
-        });
+        enAparte(() -> { if (!pedir("" + (adelante ? ADELANTA : -ATRASA) * 1000)) tecla(adelante ? 90 : 89); });
+    }
+
+    void irA(long ms) {
+        enAparte(() -> { if (!pedir("a " + ms)) oyente.aviso("No pude moverme en el video"); });
+    }
+
+    /** Manda una orden al Servidor y avisa por dónde va el video. Devuelve si la aceptó. */
+    private boolean pedir(String orden) throws Exception {
+        AdbStream s = servidor;
+        if (s == null) return false;
+        try {
+            venceSalto = System.currentTimeMillis() + 6000;
+            s.getSink().writeUtf8(orden + "\n").flush();
+            String[] r = s.getSource().readUtf8LineStrict().split(" ");
+            boolean bien = r[0].equals("OK") && r.length == 5;
+            if (bien) oyente.progreso(this, r[1], Long.parseLong(r[2]), Long.parseLong(r[3]), r[4].equals("1"));
+            else oyente.progreso(this, "", 0, 0, false);
+            return bien;
+        } catch (IOException seCorto) {
+            servidor = null;
+            return false;
+        } finally { venceSalto = 0; }
     }
 
     private void enAparte(Tarea t) {
@@ -301,6 +313,7 @@ class Tele {
                 medirSalto(e, pedido);
                 if (!moviendoVolumen && e.volumen >= 0) volumen = e.volumen;
                 if (!cerrada) oyente.novedades(this, e);
+                enAparte(() -> pedir("e"));
                 venceSondeo = 0; sondeando = false;
             } catch (Exception e) {
                 if (venceSondeo > 0) soltarSondeo();

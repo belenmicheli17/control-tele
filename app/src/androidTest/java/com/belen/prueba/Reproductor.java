@@ -21,6 +21,6 @@ public class Reproductor extends Activity {
         estado(60000); s.setActive(true);
     }
     private void estado(long ms) {
-        s.setPlaybackState(new PlaybackState.Builder().setActions(772).setState(PlaybackState.STATE_PAUSED, ms, 1f).build());
+        s.setPlaybackState(new PlaybackState.Builder().setActions(772).setState(PlaybackState.STATE_PLAYING, ms, 1f).build());
     }
 }

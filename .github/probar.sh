@@ -14,7 +14,7 @@ adb shell am start -n com.belen.controltele/.MainActivity; sleep 25
 adb shell "ps -A -o USER,ARGS | grep -E 'monkey|Servidor|app_process'; ls -l /data/local/tmp"
 adb shell wm size
 echo "=== 3. tocar los botones"
-adb shell input tap 242 463; sleep 4; adb shell input tap 78 463; sleep 3
+adb shell input tap 241 458; sleep 5; adb shell input tap 79 458; sleep 6; adb shell input tap 160 513; sleep 3
 adb logcat -d -s REPRODUCTOR
 adb shell dumpsys media_session | grep -A 12 'com.belen.controltele/' | grep -E 'state=|description' | head -3
 adb exec-out screencap -p > /tmp/p.png

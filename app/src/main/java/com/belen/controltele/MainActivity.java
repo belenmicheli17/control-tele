@@ -61,7 +61,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         visible = true; fallos = 0; buscada = false; apagadaPorMi = false;
         if (tele == null) conectar(); else if (tele.lista()) SigueConectado.mostrar(this, afuera);
         reloj.post(latido);
-        actualizador.buscar();
+        actualizador.buscar(false);
     }
 
     @Override protected void onPause() {
@@ -143,7 +143,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
             if (t != tele) return;
             ocupadaHasta = 0; cambiandoA = null;
             tele = null; fallos++;
-            control.raton(false); app = ""; control.app(app);
+            control.raton(false); app = ""; control.app(app); control.progreso(0, 0, false);
             if (apagadaPorMi && !prendiendo()) { control.estado("Apagada", GRIS); SigueConectado.terminar(this); return; }
             if (activa() && !buscada && !prendiendo() && (!t.estuvoLista() || fallos >= 3)) { buscarTele(); return; }
             if (activa() && (prendiendo() || fallos < 3)) {
@@ -242,6 +242,16 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         control.volumen(valor, maximoVisto);
         SigueConectado.mostrar(this, afuera = d);
     }
+
+    @Override public void progreso(Tele t, String deQuien, long posicion, long total, boolean andando) {
+        runOnUiThread(() -> {
+            if (t != tele) return;
+            boolean corresponde = deQuien.equals(app) || andando;
+            control.progreso(corresponde ? posicion : 0, corresponde ? total : 0, andando);
+        });
+    }
+
+    @Override public void irA(long ms) { if (tele != null && tele.lista()) tele.irA(ms); }
 
     @Override public void salto(Tele t, String app, boolean adelante, int s) {
         getPreferences(MODE_PRIVATE).edit().putInt((adelante ? "adelante:" : "atras:") + app, s).apply();
@@ -397,7 +407,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         mostrar(dialogo("Dirección IP de la tele", campo).setPositiveButton("Guardar", (x, w) -> {
             getPreferences(MODE_PRIVATE).edit().putString("ip", campo.getText().toString().trim()).apply();
             fallos = 0; buscada = true; conectar();
-        }).create(), campo);
+        }).setNeutralButton("Buscar actualización", (x, w) -> actualizador.buscar(true)).create(), campo);
     }
 
     private AlertDialog.Builder dialogo(String titulo, EditText campo) {
