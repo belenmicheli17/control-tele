@@ -1,26 +1,14 @@
-set -x
-APK=app/build/outputs/apk/debug/app-debug.apk
-adb install -r -g $APK; adb install -r $(ls app/build/outputs/apk/androidTest/debug/*.apk)
-adb shell am start -n com.belen.controltele.test/com.belen.prueba.Reproductor; sleep 4
-adb shell dumpsys media_session | grep -E 'package=|state=Playback|metadata'
-echo "=== 1. el programita solo, como usuario shell"
-adb push $APK /data/local/tmp/a.apk
-(sleep 3; echo 30000; sleep 1; echo 30000; sleep 4; echo -10000; sleep 1) | adb shell "CLASSPATH=/data/local/tmp/a.apk exec app_process / com.belen.controltele.Servidor" | sed 's/^/RESPUESTA /'
-adb logcat -d -s REPRODUCTOR
-echo "=== 2. la app completa, conectada a su propio Android"
-adb logcat -c
-adb shell "run-as com.belen.controltele sh -c 'mkdir -p shared_prefs; echo \"<map><string name=\\\"ip\\\">127.0.0.1</string></map>\" > shared_prefs/MainActivity.xml; cat shared_prefs/MainActivity.xml'"
-adb shell am start -n com.belen.controltele/.MainActivity; sleep 5; adb shell "ps -A -o ARGS | grep -E 'monkey|Servidor' | grep -v grep; echo CONECTANDO"; adb shell input tap 241 458; sleep 25
-adb shell "ps -A -o USER,ARGS | grep -E 'monkey|Servidor|app_process'; ls -l /data/local/tmp"
-adb shell wm size
-echo "=== 3. tocar los botones"
-adb shell input tap 241 458; sleep 5; adb shell input tap 79 458; sleep 6; adb shell input tap 160 513; sleep 3
-adb logcat -d -s REPRODUCTOR
-adb shell dumpsys media_session | grep -A 12 'com.belen.controltele/' | grep -E 'state=|description' | head -3
-adb exec-out screencap -p > /tmp/p.png
-echo "=== 4. al cerrar la app no tiene que quedar nada suelto"
-adb shell am force-stop com.belen.controltele; sleep 4; adb shell "ps -A -o USER,ARGS | grep -E 'Servidor|commands.hid' | grep -v grep"; echo "(fin)"
-W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); echo "TAM $W"
-adb shell dumpsys window | grep -E 'mCurrentFocus|mStable='
-adb logcat -d | grep -E 'AndroidRuntime|FATAL' | head
-echo "CAPTURA_INICIO"; base64 -w 4000 /tmp/p.png; echo "CAPTURA_FIN"
+P=com.android.vending
+adb install -r -g app/build/outputs/apk/debug/app-debug.apk
+abrir() { adb shell "am start -a android.intent.action.VIEW -p $P -d 'market://details?id=com.netflix.ninja' 2>&1" | sed "s/^/R$1 /"; }
+adb shell "pm disable-user --user 0 $P" | sed 's/^/R /'; abrir desactivada
+adb shell "run-as com.belen.controltele sh -c 'mkdir -p shared_prefs; echo \"<map><string name=\\\"ip\\\">127.0.0.1</string></map>\" > shared_prefs/MainActivity.xml'"
+adb shell am start -n com.belen.controltele/.MainActivity; sleep 40
+ver() { adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -oE 'text="[^"]+"' | sed "s/^/PANTALLA$1 /"; }
+toca() { c=$(adb shell cat /sdcard/u.xml | tr '>' '\n' | grep "text=\"$1\"" | grep -oE 'bounds="[^"]+"' | tail -1 | grep -oE '[0-9]+' | tr '\n' ' '); set -- $c; echo "TOCA $c"; adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); }
+W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); w=${W%x*}
+for y in 6 8 10 12 14; do adb shell input swipe $((w/2)) $((w*y/100)) $((w/2)) $((w*y/100)) 1200; sleep 2; ver $y; adb shell cat /sdcard/u.xml | grep -q "Netflix en la tele" && break; done
+toca "Netflix en la tele"; sleep 8; ver pregunta; toca "Activar"; sleep 1; toca "ACTIVAR"; sleep 20
+adb shell pm list packages -d | grep vending; echo "R estado final (vacio=activada)"
+adb shell dumpsys activity activities | grep -E 'mResumedActivity|ResumedActivity' | sed 's/^/R /'
+adb logcat -d | grep -E 'FATAL' -A5 | head
