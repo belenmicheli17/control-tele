@@ -192,6 +192,24 @@ class Tele {
         });
     }
 
+    static final String TIENDA = "am start -a android.intent.action.VIEW -p com.android.vending -d ";
+
+    /** Si Netflix ya está, lo abre. Si no, abre su página en la tienda oficial: instalar lo decide la persona. */
+    void netflix() {
+        encolar(20000, () -> {
+            String estan = "\n" + principal.shell("pm list packages").getAllOutput().replace("\r", "") + "\n";
+            for (String p : new String[]{"com.netflix.ninja", "com.netflix.mediaclient"})
+                if (estan.contains("\npackage:" + p + "\n")) {
+                    oyente.aviso("Netflix ya está instalado: lo abro");
+                    abrirApp("Netflix", p);
+                    return;
+                }
+            if (!estan.contains("\npackage:com.android.vending\n")) { oyente.aviso("La tele no tiene Play Store"); return; }
+            String r = principal.shell(TIENDA + "'market://details?id=com.netflix.ninja' 2>&1").getAllOutput();
+            oyente.aviso(r.contains("Error") ? "La Play Store está desactivada en la tele" : "Mirá la tele: se abre la tienda en Netflix");
+        });
+    }
+
     void escribir(String texto) {
         // "input text" no acepta acentos ni ñ: se mandan sin tilde.
         String limpio = limpiar(texto);

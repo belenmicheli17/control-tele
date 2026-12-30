@@ -404,13 +404,27 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         campo.setText(ip());
         campo.setSingleLine(true);
         campo.setInputType(InputType.TYPE_CLASS_PHONE);
-        mostrar(dialogo("Dirección IP de la tele", campo).setPositiveButton("Guardar", (x, w) -> {
+        android.widget.Button netflix = new android.widget.Button(this);
+        netflix.setText("Netflix en la tele");
+        netflix.setAllCaps(false);
+        android.widget.LinearLayout todo = new android.widget.LinearLayout(this);
+        todo.setOrientation(android.widget.LinearLayout.VERTICAL);
+        todo.addView(campo);
+        todo.addView(netflix);
+        AlertDialog d = dialogo("Dirección IP de la tele", todo).setPositiveButton("Guardar", (x, w) -> {
             getPreferences(MODE_PRIVATE).edit().putString("ip", campo.getText().toString().trim()).apply();
             fallos = 0; buscada = true; conectar();
-        }).setNeutralButton("Buscar actualización", (x, w) -> actualizador.buscar(true)).create(), campo);
+        }).setNeutralButton("Buscar actualización", (x, w) -> actualizador.buscar(true)).create();
+        netflix.setOnClickListener(v -> {
+            d.dismiss();
+            if (tele == null || !tele.lista()) { aviso("Esperá a que se conecte"); return; }
+            aviso("Buscando Netflix en la tele…");
+            tele.netflix();
+        });
+        d.show();
     }
 
-    private AlertDialog.Builder dialogo(String titulo, EditText campo) {
+    private AlertDialog.Builder dialogo(String titulo, android.view.View campo) {
         FrameLayout marco = new FrameLayout(this);
         int m = Math.round(20 * getResources().getDisplayMetrics().density);
         marco.setPadding(m, m / 2, m, 0);
