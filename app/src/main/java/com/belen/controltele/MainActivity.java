@@ -257,7 +257,7 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
         getPreferences(MODE_PRIVATE).edit().putInt((adelante ? "adelante:" : "atras:") + app, s).apply();
     }
 
-    @Override public void aviso(String texto) { ocupadaHasta = 0; runOnUiThread(() -> Toast.makeText(this, texto, Toast.LENGTH_SHORT).show()); }
+    @Override public void aviso(String texto) { ocupadaHasta = 0; runOnUiThread(() -> Toast.makeText(this, texto, texto.length() > 40 ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show()); }
 
     // ---------- lo que toca Belén ----------
 
@@ -419,9 +419,21 @@ public class MainActivity extends Activity implements ControlView.Oyente, Tele.O
             d.dismiss();
             if (tele == null || !tele.lista()) { aviso("Esperá a que se conecte"); return; }
             aviso("Buscando Netflix en la tele…");
-            tele.netflix();
+            tele.netflix(() -> runOnUiThread(this::ofrecerTienda));
         });
         d.show();
+    }
+
+    private void ofrecerTienda() {
+        if (isFinishing()) return;
+        new AlertDialog.Builder(this).setTitle("La Play Store está desactivada")
+                .setMessage("¿La activo en la tele para buscar Netflix?")
+                .setNegativeButton("No", null)
+                .setPositiveButton("Activar", (x, w) -> {
+                    if (tele == null || !tele.lista()) { aviso("Esperá a que se conecte"); return; }
+                    aviso("Activando la tienda…");
+                    tele.activarTienda();
+                }).show();
     }
 
     private AlertDialog.Builder dialogo(String titulo, android.view.View campo) {

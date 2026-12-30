@@ -195,19 +195,47 @@ class Tele {
     static final String TIENDA = "am start -a android.intent.action.VIEW -p com.android.vending -d ";
 
     /** Si Netflix ya está, lo abre. Si no, abre su página en la tienda oficial: instalar lo decide la persona. */
-    void netflix() {
+    void netflix(Runnable tiendaDesactivada) {
         encolar(20000, () -> {
-            String estan = "\n" + principal.shell("pm list packages").getAllOutput().replace("\r", "") + "\n";
+            String estan = paquetes("");
             for (String p : new String[]{"com.netflix.ninja", "com.netflix.mediaclient"})
                 if (estan.contains("\npackage:" + p + "\n")) {
                     oyente.aviso("Netflix ya está instalado: lo abro");
                     abrirApp("Netflix", p);
                     return;
                 }
-            if (!estan.contains("\npackage:com.android.vending\n")) { oyente.aviso("La tele no tiene Play Store"); return; }
-            String r = principal.shell(TIENDA + "'market://details?id=com.netflix.ninja' 2>&1").getAllOutput();
-            oyente.aviso(r.contains("Error") ? "La Play Store está desactivada en la tele" : "Mirá la tele: se abre la tienda en Netflix");
+            if (!estan.contains("\npackage:" + PLAY + "\n")) { oyente.aviso("La tele no tiene Play Store"); return; }
+            if (paquetes("-d").contains("\npackage:" + PLAY + "\n")) { tiendaDesactivada.run(); return; }
+            abrirTienda();
         });
+    }
+
+    /** Vuelve a activar la tienda y lo que ella necesita de Google, solo si estaba desactivado. */
+    void activarTienda() {
+        encolar(60000, () -> {
+            String apagados = paquetes("-d");
+            for (String p : new String[]{"com.google.android.gsf", "com.google.android.gms", PLAY})
+                if (apagados.contains("\npackage:" + p + "\n")) principal.shell("pm enable " + p + " 2>&1");
+            if (paquetes("-d").contains("\npackage:" + PLAY + "\n")) { oyente.aviso("La tele no me dejó activarla"); return; }
+            Thread.sleep(3000);
+            abrirTienda();
+        });
+    }
+
+    private static final String PLAY = "com.android.vending";
+
+    private String paquetes(String opcion) throws Exception {
+        return "\n" + principal.shell("pm list packages " + opcion).getAllOutput().replace("\r", "") + "\n";
+    }
+
+    private void abrirTienda() throws Exception {
+        String r = "";
+        for (int i = 0; i < 3; i++) {
+            r = principal.shell(TIENDA + "'market://details?id=com.netflix.ninja' 2>&1").getAllOutput();
+            if (!r.contains("Error")) { oyente.aviso("Mirá la tele: se abre la tienda en Netflix"); return; }
+            Thread.sleep(2000);
+        }
+        oyente.aviso("La tienda está activada pero no abrió: " + r.substring(r.indexOf("Error")).trim());
     }
 
     void escribir(String texto) {
